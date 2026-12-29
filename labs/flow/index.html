@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D 액체 시뮬레이션 - 경사로에서 떨어지는 액체</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Arial', sans-serif;
+            color: white;
+            overflow-x: hidden;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            text-align: center;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        label {
+            font-size: 14px;
+            font-weight: bold;
+        }
+        
+        input[type="range"] {
+            width: 150px;
+        }
+        
+        button {
+            padding: 10px 20px;
+            background: rgba(255,255,255,0.2);
+            border: 2px solid rgba(255,255,255,0.3);
+            color: white;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+        
+        button:hover {
+            background: rgba(255,255,255,0.3);
+            transform: translateY(-2px);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        #canvas {
+            display: block;
+            margin: 0 auto;
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            background: #1a1a2e;
+        }
+        
+        .info {
+            text-align: center;
+            margin-top: 15px;
+            font-size: 14px;
+            opacity: 0.8;
+        }
+        
+        .stats {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-top: 10px;
+            font-size: 12px;
+        }
+        
+        .stat {
+            background: rgba(255,255,255,0.1);
+            padding: 5px 10px;
+            border-radius: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌊 2D 액체 시뮬레이션 - 경사로에서 떨어지는 액체</h1>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label for="particleCount">입자 수: <span id="particleCountValue">500</span></label>
+                <input type="range" id="particleCount" min="100" max="1000" value="500">
+            </div>
+            
+                <div class="control-group">
+                    <label for="viscosity">점성: <span id="viscosityValue">0.5</span></label>
+                    <input type="range" id="viscosity" min="0" max="1" step="0.01" value="0.5">
+                </div>
+            
+                <div class="control-group">
+                    <label for="gravity">중력: <span id="gravityValue">0.75</span></label>
+                    <input type="range" id="gravity" min="0" max="2" step="0.1" value="0.75">
+                </div>
+            
+            <div class="control-group">
+                <label for="slopeAngle">경사각: <span id="slopeAngleValue">30</span>°</label>
+                <input type="range" id="slopeAngle" min="0" max="60" value="30">
+            </div>
+            
+            <button id="resetBtn">🔄 리셋</button>
+            <button id="pauseBtn">⏸️ 일시정지</button>
+            <button id="addLiquidBtn">💧 액체 추가</button>
+        </div>
+        
+        <canvas id="canvas" width="1000" height="600"></canvas>
+        
+        <div class="info">
+            <p>마우스를 클릭하여 액체를 추가하거나, 컨트롤을 조정하여 시뮬레이션을 변경해보세요!</p>
+            <div class="stats">
+                <div class="stat">FPS: <span id="fps">60</span></div>
+                <div class="stat">입자: <span id="particleCountDisplay">500</span></div>
+                <div class="stat">시간: <span id="time">0.0</span>s</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // SPH (Smoothed Particle Hydrodynamics) 기반 2D 액체 시뮬레이션
+        class FluidSimulation {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.width = canvas.width;
+                this.height = canvas.height;
+                
+                // 물리 상수
+                this.particleRadius = 20; // 2배 증가 (10 → 20)
+                this.smoothingRadius = 40; // 스무딩 반경도 2배 증가
+                this.restDensity = 1000;
+                this.gasConstant = 200; // 압력 상수 더 감소
+                this.viscosity = 0.05; // 점성 대폭 감소
+                this.gravity = 150; // 중력 10배 더 증가 (15 → 150)
+                this.damping = 0.6; // 감쇠 감소
+                
+                // 입자 배열
+                this.particles = [];
+                this.maxParticles = 1000;
+                
+                // 경사로 설정
+                this.slopeAngle = 30; // 도
+                this.slopeStartX = 100;
+                this.slopeEndX = 400;
+                this.slopeStartY = 100;
+                this.slopeEndY = 300;
+                
+                // 애니메이션
+                this.isRunning = true;
+                this.lastTime = 0;
+                this.fps = 60;
+                this.frameCount = 0;
+                this.fpsTime = 0;
+                this.simulationTime = 0;
+                
+                // 입자 생성 관련
+                this.particleSpawnQueue = []; // 생성 대기열
+                this.spawnFrameCounter = 0; // 프레임 카운터
+                this.isMouseDown = false; // 마우스/터치 상태
+                this.currentSpawnPosition = null; // 현재 생성 위치
+                
+                this.initParticles();
+                this.setupEventListeners();
+                this.animate();
+            }
+            
+            initParticles() {
+                this.particles = [];
+                // 초기에는 입자가 없음 - 마우스 클릭으로만 생성
+            }
+            
+            setupEventListeners() {
+                // 컨트롤 이벤트
+                document.getElementById('particleCount').addEventListener('input', (e) => {
+                    document.getElementById('particleCountValue').textContent = e.target.value;
+                    // 입자 수는 생성 제한에만 사용, 초기 생성은 하지 않음
+                });
+                
+                document.getElementById('viscosity').addEventListener('input', (e) => {
+                    this.viscosity = parseFloat(e.target.value) * 0.1; // 점성 범위 대폭 감소
+                    document.getElementById('viscosityValue').textContent = (this.viscosity / 0.1).toFixed(2);
+                });
+                
+                document.getElementById('gravity').addEventListener('input', (e) => {
+                    this.gravity = parseFloat(e.target.value) * 200; // 중력 범위 10배 더 증가
+                    document.getElementById('gravityValue').textContent = (this.gravity / 200).toFixed(1);
+                });
+                
+                document.getElementById('slopeAngle').addEventListener('input', (e) => {
+                    this.slopeAngle = parseInt(e.target.value);
+                    document.getElementById('slopeAngleValue').textContent = e.target.value;
+                    this.updateSlope();
+                });
+                
+                document.getElementById('resetBtn').addEventListener('click', () => {
+                    this.initParticles();
+                });
+                
+                document.getElementById('pauseBtn').addEventListener('click', () => {
+                    this.isRunning = !this.isRunning;
+                    document.getElementById('pauseBtn').textContent = this.isRunning ? '⏸️ 일시정지' : '▶️ 재생';
+                });
+                
+                document.getElementById('addLiquidBtn').addEventListener('click', () => {
+                    this.addLiquidAt(200, 50);
+                });
+                
+                // 마우스/터치 이벤트 - 드래그 중 지속적 생성
+                this.canvas.addEventListener('mousedown', (e) => {
+                    this.isMouseDown = true;
+                    const rect = this.canvas.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const y = e.clientY - rect.top;
+                    this.currentSpawnPosition = { x, y };
+                });
+                
+                this.canvas.addEventListener('mousemove', (e) => {
+                    if (this.isMouseDown) {
+                        const rect = this.canvas.getBoundingClientRect();
+                        const x = e.clientX - rect.left;
+                        const y = e.clientY - rect.top;
+                        this.currentSpawnPosition = { x, y };
+                    }
+                });
+                
+                this.canvas.addEventListener('mouseup', () => {
+                    this.isMouseDown = false;
+                    this.currentSpawnPosition = null;
+                });
+                
+                this.canvas.addEventListener('mouseleave', () => {
+                    this.isMouseDown = false;
+                    this.currentSpawnPosition = null;
+                });
+                
+                // 터치 이벤트
+                this.canvas.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    this.isMouseDown = true;
+                    const rect = this.canvas.getBoundingClientRect();
+                    const touch = e.touches[0];
+                    const x = touch.clientX - rect.left;
+                    const y = touch.clientY - rect.top;
+                    this.currentSpawnPosition = { x, y };
+                });
+                
+                this.canvas.addEventListener('touchmove', (e) => {
+                    e.preventDefault();
+                    if (this.isMouseDown) {
+                        const rect = this.canvas.getBoundingClientRect();
+                        const touch = e.touches[0];
+                        const x = touch.clientX - rect.left;
+                        const y = touch.clientY - rect.top;
+                        this.currentSpawnPosition = { x, y };
+                    }
+                });
+                
+                this.canvas.addEventListener('touchend', (e) => {
+                    e.preventDefault();
+                    this.isMouseDown = false;
+                    this.currentSpawnPosition = null;
+                });
+            }
+            
+            updateSlope() {
+                const angleRad = (this.slopeAngle * Math.PI) / 180;
+                this.slopeEndX = this.slopeStartX + 300;
+                this.slopeEndY = this.slopeStartY + 300 * Math.tan(angleRad);
+            }
+            
+            addLiquidAt(x, y) {
+                for (let i = 0; i < 20; i++) {
+                    if (this.particles.length >= this.maxParticles) break;
+                    
+                    const offsetX = (Math.random() - 0.5) * 60; // 입자 크기에 맞게 분산 조정 (2배)
+                    const offsetY = (Math.random() - 0.5) * 60;
+                    
+                    this.particles.push({
+                        x: x + offsetX,
+                        y: y + offsetY,
+                        vx: (Math.random() - 0.5) * 2, // 초기 속도 추가
+                        vy: (Math.random() - 0.5) * 2,
+                        density: 0,
+                        pressure: 0,
+                        fx: 0,
+                        fy: 0
+                    });
+                }
+            }
+            
+            // 생성 대기열에 추가
+            addToSpawnQueue(x, y) {
+                this.particleSpawnQueue.push({ x, y });
+            }
+            
+            // 5프레임마다 1개씩 입자 생성 (드래그 중 지속적)
+            processSpawnQueue() {
+                this.spawnFrameCounter++;
+                
+                // 5프레임마다 1개씩 생성 (드래그 중이거나 대기열이 있을 때)
+                if (this.spawnFrameCounter >= 5 && (this.isMouseDown || this.particleSpawnQueue.length > 0)) {
+                    this.spawnFrameCounter = 0;
+                    
+                    let spawnPoint;
+                    
+                    if (this.isMouseDown && this.currentSpawnPosition) {
+                        // 드래그 중이면 현재 위치에서 생성
+                        spawnPoint = this.currentSpawnPosition;
+                    } else if (this.particleSpawnQueue.length > 0) {
+                        // 대기열에서 하나 제거
+                        spawnPoint = this.particleSpawnQueue.shift();
+                    }
+                    
+                    if (spawnPoint && this.particles.length < this.maxParticles) {
+                        const offsetX = (Math.random() - 0.5) * 20; // 입자 크기에 맞게 조정 (2배)
+                        const offsetY = (Math.random() - 0.5) * 20;
+                        
+                        this.particles.push({
+                            x: spawnPoint.x + offsetX,
+                            y: spawnPoint.y + offsetY,
+                            vx: (Math.random() - 0.5) * 2,
+                            vy: (Math.random() - 0.5) * 2,
+                            density: 0,
+                            pressure: 0,
+                            fx: 0,
+                            fy: 0
+                        });
+                    }
+                }
+            }
+            
+            // SPH 알고리즘 구현
+            calculateDensity() {
+                for (let i = 0; i < this.particles.length; i++) {
+                    let density = 0;
+                    const pi = this.particles[i];
+                    
+                    for (let j = 0; j < this.particles.length; j++) {
+                        const pj = this.particles[j];
+                        const dx = pi.x - pj.x;
+                        const dy = pi.y - pj.y;
+                        const distance = Math.sqrt(dx * dx + dy * dy);
+                        
+                        if (distance < this.smoothingRadius) {
+                            const q = distance / this.smoothingRadius;
+                            const weight = (1 - q) * (1 - q);
+                            density += weight;
+                        }
+                    }
+                    
+                    pi.density = density * this.restDensity;
+                    pi.pressure = this.gasConstant * (pi.density - this.restDensity);
+                }
+            }
+            
+            calculateForces() {
+                for (let i = 0; i < this.particles.length; i++) {
+                    const pi = this.particles[i];
+                    let fx = 0;
+                    let fy = this.gravity; // 중력
+                    
+                    for (let j = 0; j < this.particles.length; j++) {
+                        if (i === j) continue;
+                        
+                        const pj = this.particles[j];
+                        const dx = pi.x - pj.x;
+                        const dy = pi.y - pj.y;
+                        const distance = Math.sqrt(dx * dx + dy * dy);
+                        
+                        if (distance < this.smoothingRadius && distance > 0) {
+                            const q = distance / this.smoothingRadius;
+                            const weight = (1 - q) * (1 - q);
+                            
+                            // 압력 힘 (매우 부드럽게)
+                            const pressureForce = (pi.pressure + pj.pressure) / (2 * Math.max(pj.density, 1));
+                            fx += -pressureForce * weight * (dx / distance) * 0.1; // 압력 힘 대폭 감소
+                            fy += -pressureForce * weight * (dy / distance) * 0.1;
+                            
+                            // 점성 힘 (매우 약하게)
+                            const viscosityForce = this.viscosity * (pj.vx - pi.vx) / Math.max(pj.density, 1);
+                            fx += viscosityForce * weight * 0.5; // 점성 힘 대폭 감소
+                            fy += this.viscosity * (pj.vy - pi.vy) / Math.max(pj.density, 1) * weight * 0.5;
+                        }
+                    }
+                    
+                    // 속도 제한 (튀어오르는 것 방지) - 입자 크기에 비례하여 조정
+                    const maxSpeed = 100; // 입자 크기에 맞게 조정 (2배)
+                    const currentSpeed = Math.sqrt(pi.vx * pi.vx + pi.vy * pi.vy);
+                    if (currentSpeed > maxSpeed) {
+                        const scale = maxSpeed / currentSpeed;
+                        pi.vx *= scale;
+                        pi.vy *= scale;
+                    }
+                    
+                    pi.fx = fx;
+                    pi.fy = fy;
+                }
+            }
+            
+            updateParticles(deltaTime) {
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const p = this.particles[i];
+                    
+                    // 속도 업데이트
+                    p.vx += p.fx * deltaTime;
+                    p.vy += p.fy * deltaTime;
+                    
+                    // 위치 업데이트
+                    p.x += p.vx * deltaTime;
+                    p.y += p.vy * deltaTime;
+                    
+                    // 경사로와의 충돌
+                    this.handleSlopeCollision(p);
+                    
+                    // 바닥과의 충돌
+                    this.handleBoundaryCollision(p);
+                    
+                    // 입자가 화면 밖으로 나가면 제거
+                    if (p.y > this.height + 50) {
+                        this.particles.splice(i, 1);
+                    }
+                }
+                
+                // 입자 간 최소 거리 강제 (겹침 방지)
+                this.enforceMinimumDistance();
+            }
+            
+            handleSlopeCollision(p) {
+                const slopeX = this.slopeEndX - this.slopeStartX;
+                const slopeY = this.slopeEndY - this.slopeStartY;
+                const slopeLength = Math.sqrt(slopeX * slopeX + slopeY * slopeY);
+                const slopeNormalX = -slopeY / slopeLength;
+                const slopeNormalY = slopeX / slopeLength;
+                
+                // 경사로 위의 점까지의 거리 계산
+                const t = ((p.x - this.slopeStartX) * slopeX + (p.y - this.slopeStartY) * slopeY) / (slopeLength * slopeLength);
+                
+                if (t >= 0 && t <= 1) {
+                    const closestX = this.slopeStartX + t * slopeX;
+                    const closestY = this.slopeStartY + t * slopeY;
+                    const distance = Math.sqrt((p.x - closestX) ** 2 + (p.y - closestY) ** 2);
+                    
+                    if (distance < this.particleRadius) {
+                        // 경사로에서 반사
+                        const dotProduct = p.vx * slopeNormalX + p.vy * slopeNormalY;
+                        p.vx -= 2 * dotProduct * slopeNormalX;
+                        p.vy -= 2 * dotProduct * slopeNormalY;
+                        
+                        // 입자를 경사로 표면에서 약간 떨어뜨림
+                        p.x = closestX + slopeNormalX * this.particleRadius;
+                        p.y = closestY + slopeNormalY * this.particleRadius;
+                    }
+                }
+            }
+            
+            handleBoundaryCollision(p) {
+                // 바닥 충돌 (더 강한 감쇠)
+                if (p.y > this.height - this.particleRadius) {
+                    p.y = this.height - this.particleRadius;
+                    p.vy *= -0.3; // 더 강한 감쇠
+                    p.vx *= 0.7; // 더 강한 마찰
+                }
+                
+                // 벽 충돌 (더 강한 감쇠)
+                if (p.x < this.particleRadius) {
+                    p.x = this.particleRadius;
+                    p.vx *= -0.5;
+                }
+                if (p.x > this.width - this.particleRadius) {
+                    p.x = this.width - this.particleRadius;
+                    p.vx *= -0.5;
+                }
+            }
+            
+            // 입자 간 최소 거리 강제 (겹침 방지)
+            enforceMinimumDistance() {
+                const minDistance = this.particleRadius * 2.2; // 최소 거리 (입자 반지름의 2.2배) - 자동으로 10배 증가
+                
+                for (let i = 0; i < this.particles.length; i++) {
+                    for (let j = i + 1; j < this.particles.length; j++) {
+                        const p1 = this.particles[i];
+                        const p2 = this.particles[j];
+                        
+                        const dx = p1.x - p2.x;
+                        const dy = p1.y - p2.y;
+                        const distance = Math.sqrt(dx * dx + dy * dy);
+                        
+                        // 거리가 최소 거리보다 작으면 분리
+                        if (distance < minDistance && distance > 0) {
+                            const overlap = minDistance - distance;
+                            const separationX = (dx / distance) * overlap * 0.5;
+                            const separationY = (dy / distance) * overlap * 0.5;
+                            
+                            // 두 입자를 반대 방향으로 밀어냄
+                            p1.x += separationX;
+                            p1.y += separationY;
+                            p2.x -= separationX;
+                            p2.y -= separationY;
+                            
+                            // 속도도 약간 조정하여 자연스러운 분리
+                            const separationForce = 0.3;
+                            p1.vx += separationX * separationForce;
+                            p1.vy += separationY * separationForce;
+                            p2.vx -= separationX * separationForce;
+                            p2.vy -= separationY * separationForce;
+                        }
+                    }
+                }
+            }
+            
+            render() {
+                // 캔버스 클리어
+                this.ctx.fillStyle = '#1a1a2e';
+                this.ctx.fillRect(0, 0, this.width, this.height);
+                
+                // 경사로 그리기
+                this.ctx.strokeStyle = '#4a90e2';
+                this.ctx.lineWidth = 4;
+                this.ctx.beginPath();
+                this.ctx.moveTo(this.slopeStartX, this.slopeStartY);
+                this.ctx.lineTo(this.slopeEndX, this.slopeEndY);
+                this.ctx.stroke();
+                
+                // 바닥 그리기
+                this.ctx.strokeStyle = '#4a90e2';
+                this.ctx.lineWidth = 4;
+                this.ctx.beginPath();
+                this.ctx.moveTo(this.slopeEndX, this.slopeEndY);
+                this.ctx.lineTo(this.width, this.height - 50);
+                this.ctx.stroke();
+                
+                // 입자 그리기
+                for (const particle of this.particles) {
+                    // 속도에 따른 색상 변화
+                    const speed = Math.sqrt(particle.vx * particle.vx + particle.vy * particle.vy);
+                    const intensity = Math.min(speed / 10, 1);
+                    
+                    this.ctx.fillStyle = `hsl(${200 + intensity * 60}, 70%, ${50 + intensity * 30}%)`;
+                    this.ctx.beginPath();
+                    this.ctx.arc(particle.x, particle.y, this.particleRadius, 0, Math.PI * 2);
+                    this.ctx.fill();
+                    
+                    // 입자 주변에 글로우 효과
+                    const gradient = this.ctx.createRadialGradient(
+                        particle.x, particle.y, 0,
+                        particle.x, particle.y, this.particleRadius * 2
+                    );
+                    gradient.addColorStop(0, `hsla(${200 + intensity * 60}, 70%, 70%, 0.3)`);
+                    gradient.addColorStop(1, 'hsla(200, 70%, 70%, 0)');
+                    this.ctx.fillStyle = gradient;
+                    this.ctx.beginPath();
+                    this.ctx.arc(particle.x, particle.y, this.particleRadius * 2, 0, Math.PI * 2);
+                    this.ctx.fill();
+                }
+            }
+            
+            animate(currentTime = 0) {
+                if (!this.isRunning) {
+                    requestAnimationFrame((time) => this.animate(time));
+                    return;
+                }
+                
+                const deltaTime = Math.min((currentTime - this.lastTime) / 1000, 0.016); // 최대 60fps
+                this.lastTime = currentTime;
+                this.simulationTime += deltaTime;
+                
+                // FPS 계산
+                this.frameCount++;
+                this.fpsTime += deltaTime;
+                if (this.fpsTime >= 1.0) {
+                    this.fps = Math.round(this.frameCount / this.fpsTime);
+                    this.frameCount = 0;
+                    this.fpsTime = 0;
+                    
+                    // UI 업데이트
+                    document.getElementById('fps').textContent = this.fps;
+                    document.getElementById('particleCountDisplay').textContent = this.particles.length;
+                    document.getElementById('time').textContent = this.simulationTime.toFixed(1);
+                }
+                
+                // 입자 생성 처리
+                this.processSpawnQueue();
+                
+                // 물리 시뮬레이션
+                this.calculateDensity();
+                this.calculateForces();
+                this.updateParticles(deltaTime);
+                
+                // 렌더링
+                this.render();
+                
+                requestAnimationFrame((time) => this.animate(time));
+            }
+        }
+        
+        // 시뮬레이션 시작
+        const canvas = document.getElementById('canvas');
+        const simulation = new FluidSimulation(canvas);
+    </script>
+</body>
+</html>

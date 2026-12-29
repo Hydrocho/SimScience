@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="체세포 분열과 생식 세포 분열의 단계별(간기, 전기, 중기, 후기, 말기, 세포질 분열) 비교 2D 시뮬레이션 웹 사이트">
+  <title>체세포 분열 vs 생식 세포 분열 2D 시뮬레이터 | Cell Division Simulator</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+
+  <!-- CSS Stylesheet -->
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="main-header">
+      <div class="header-brand">
+        <div class="logo-icon">🧬</div>
+        <div>
+          <h1>체세포 분열 <span class="vs-badge">VS</span> 생식 세포 분열</h1>
+          <p class="subtitle">Mitosis vs Meiosis 2D Interactive Stage Simulator</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="view-mode-selector">
+          <button id="btnViewBoth" class="mode-btn active" data-mode="both">
+            <span class="icon">🌓</span> 나란히 비교
+          </button>
+          <button id="btnViewMitosis" class="mode-btn" data-mode="mitosis">
+            <span class="icon">🟦</span> 체세포 분열
+          </button>
+          <button id="btnViewMeiosis" class="mode-btn" data-mode="meiosis">
+            <span class="icon">🟥</span> 생식 세포 분열
+          </button>
+        </div>
+
+        <button id="btnOpenQuiz" class="quiz-trigger-btn">
+          <span class="icon">🧠</span> 학습 퀴즈
+        </button>
+      </div>
+    </header>
+
+    <!-- Control Toolbar & Stage Timeline -->
+    <section class="toolbar-section">
+      <!-- Toolbar Primary Row: Playback Controls & Stage Stepper Navigation -->
+      <div class="toolbar-primary-row">
+        <!-- Playback Group -->
+        <div class="playback-controls">
+          <button id="btnPlayPause" class="ctrl-btn primary-play" title="재생 / 일시정지">
+            <span id="playIcon">▶</span> <span id="playText">재생</span>
+          </button>
+          <div class="ctrl-btn-group">
+            <button id="btnPrevStage" class="ctrl-btn icon-btn" title="이전 단계">⏮ <span class="btn-text">이전</span></button>
+            <button id="btnNextStage" class="ctrl-btn icon-btn" title="다음 단계"><span class="btn-text">다음</span> ⏭</button>
+            <button id="btnReset" class="ctrl-btn icon-only-btn" title="처음부터 다시보기">🔄</button>
+          </div>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <!-- Stage Navigation Group -->
+        <div class="stage-nav-group">
+          <div class="meiosis-division-controls" role="group" aria-label="감수분열 선택">
+            <button type="button" class="meiosis-division-btn active" data-meiosis-division="first">감수 1분열</button>
+            <button type="button" class="meiosis-division-btn" data-meiosis-division="second">감수 2분열</button>
+          </div>
+
+          <div id="stageStepBar" class="stage-step-bar">
+            <div class="step-item active" data-stage="0">
+              <span class="step-num">1</span>
+              <span class="step-label">간기</span>
+            </div>
+            <div class="step-item" data-stage="1">
+              <span class="step-num">2</span>
+              <span class="step-label">전기</span>
+            </div>
+            <div class="step-item" data-stage="2">
+              <span class="step-num">3</span>
+              <span class="step-label">중기</span>
+            </div>
+            <div class="step-item" data-stage="3">
+              <span class="step-num">4</span>
+              <span class="step-label">후기</span>
+            </div>
+            <div class="step-item" data-stage="4">
+              <span class="step-num">5</span>
+              <span class="step-label">말기</span>
+            </div>
+            <div class="step-item" data-stage="5">
+              <span class="step-num">6</span>
+              <span class="step-label">세포질 분열</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toolbar Secondary Row: Scrubber Timeline & Settings -->
+      <div class="toolbar-secondary-row">
+        <!-- Integrated Timeline Scrubber -->
+        <div class="scrubber-container">
+          <input type="range" id="stageScrubber" min="0" max="100" value="0" class="timeline-scrubber">
+          <div class="scrubber-badge-wrap">
+            <span id="scrubberStageText" class="scrubber-stage-badge">현재 단계 진행 중...</span>
+          </div>
+        </div>
+
+        <!-- Compact Settings Controls -->
+        <div class="settings-controls">
+          <div class="setting-pill">
+            <span class="pill-label">속도:</span>
+            <select id="speedSelect" class="styled-select-compact">
+              <option value="0.25">0.25x</option>
+              <option value="0.5">0.5x</option>
+              <option value="1.0" selected>1.0x</option>
+              <option value="1.5">1.5x</option>
+              <option value="2.0">2.0x</option>
+            </select>
+          </div>
+
+          <div class="setting-pill">
+            <span class="pill-label">염색체 수:</span>
+            <select id="chromoSelect" class="styled-select-compact">
+              <option value="4" selected>2n = 4</option>
+              <option value="6">2n = 6</option>
+            </select>
+          </div>
+
+          <label class="setting-chip">
+            <input type="checkbox" id="chkSpindles" checked>
+            <span class="chip-box"></span>
+            <span class="chip-text">방추사 표시</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Simulation Main Grid -->
+    <main id="simulationGrid" class="simulation-grid mode-both">
+      <!-- Left Panel: Mitosis Simulation -->
+      <article id="mitosisPanel" class="sim-card mitosis-card">
+        <div class="card-header">
+          <div class="badge mitosis-badge">체세포 분열 (Mitosis)</div>
+          <h2 id="mitosisStageTitle">간기 (Interphase)</h2>
+          <div class="chrom-formula" id="mitosisFormula">2n = 4</div>
+        </div>
+
+        <div class="canvas-wrapper">
+          <canvas id="mitosisCanvas"></canvas>
+          <div class="canvas-legend">
+            <span class="legend-item"><span class="color-dot paternal"></span> 부계 염색체</span>
+            <span class="legend-item"><span class="color-dot maternal"></span> 모계 염색체</span>
+          </div>
+        </div>
+
+        <div class="card-info">
+          <p id="mitosisSummary" class="stage-summary">세포가 성장하고 DNA를 복제합니다.</p>
+          <div class="event-tags" id="mitosisEventTags">
+            <span class="tag">DNA 복제</span>
+            <span class="tag">중심체 2개</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Right Panel: Meiosis Simulation -->
+      <article id="meiosisPanel" class="sim-card meiosis-card">
+        <div class="card-header">
+          <div class="badge meiosis-badge">생식 세포 분열 (Meiosis)</div>
+          <h2 id="meiosisStageTitle">간기 (Interphase)</h2>
+          <div class="chrom-formula" id="meiosisFormula">2n = 4</div>
+        </div>
+
+        <div class="canvas-wrapper">
+          <canvas id="meiosisCanvas"></canvas>
+          <div class="canvas-legend">
+            <span class="legend-item"><span class="color-dot paternal"></span> 부계</span>
+            <span class="legend-item"><span class="color-dot maternal"></span> 모계</span>
+          </div>
+        </div>
+
+        <div class="card-info">
+          <p id="meiosisSummary" class="stage-summary">DNA 복제 및 감수 1분열 준비.</p>
+          <div class="event-tags" id="meiosisEventTags">
+            <span class="tag">상동 염색체 접합</span>
+            <span class="tag">DNA 복제</span>
+          </div>
+        </div>
+      </article>
+    </main>
+
+    <!-- Comparison & Scientific Breakdown Section -->
+    <section class="comparison-section">
+      <div class="section-title-wrap">
+        <h2>📊 핵심 특징 실시간 비교표</h2>
+        <p>체세포 분열과 생식 세포 분열의 주요 차이점</p>
+      </div>
+
+      <div class="comparison-table-wrapper">
+        <table class="comparison-table">
+          <thead>
+            <tr>
+              <th>구분 항목</th>
+              <th class="col-mitosis">체세포 분열 (Mitosis)</th>
+              <th class="col-meiosis">생식 세포 분열 (Meiosis)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="feature-title">분열 장소 & 목적</td>
+              <td>온몸의 체세포 (몸의 성장, 조직 재생, 흉터 회복)</td>
+              <td>생식 기관 (정소/난소 - 정자/난자 생식세포 형성)</td>
+            </tr>
+            <tr>
+              <td class="feature-title">분열 횟수</td>
+              <td><span class="highlight-pill blue">1회 분열</span></td>
+              <td><span class="highlight-pill pink">연속 2회 분열</span> (1분열 $\rightarrow$ 2분열)</td>
+            </tr>
+            <tr>
+              <td class="feature-title">딸세포 수</td>
+              <td><strong>2개</strong>의 딸세포</td>
+              <td><strong>4개</strong>의 딸세포</td>
+            </tr>
+            <tr>
+              <td class="feature-title">염색체 수 변화</td>
+              <td>변화 없음 (<span class="code-box">2n $\rightarrow$ 2n</span>)</td>
+              <td>절반으로 감축 (<span class="code-box">2n $\rightarrow$ n</span>)</td>
+            </tr>
+            <tr>
+              <td class="feature-title">상동 염색체 접합</td>
+              <td>접합하지 않음 (적도면에 1열 배열)</td>
+              <td>전기 I에서 접합 $\rightarrow$ <strong class="accent-text">2가 염색체(Tetrad) 형성</strong></td>
+            </tr>
+            <tr>
+              <td class="feature-title">유전적 다양성</td>
+              <td>모세포와 유전 정보 100% 동일</td>
+              <td>상동 염색체가 분리되어 염색체 수가 절반으로 감소</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="main-footer">
+      <p>🧬 2D Cell Division Interactive Simulator &copy; 2026 | HTML5 Canvas & Vanilla JS</p>
+    </footer>
+  </div>
+
+  <!-- Interactive Quiz Modal -->
+  <div id="quizModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🧠 세포 분열 개념 확인 퀴즈</h2>
+        <button id="btnCloseQuiz" class="close-btn">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div id="quizProgress" class="quiz-progress-bar">
+          <div id="quizProgressFill" class="fill" style="width: 20%;"></div>
+        </div>
+
+        <div id="quizContent">
+          <div class="quiz-question-num" id="quizNumText">문제 1 / 5</div>
+          <h3 id="quizQuestionText" class="question-text">질문 텍스트가 여기에 표시됩니다.</h3>
+
+          <div id="quizOptionsContainer" class="options-grid">
+            <!-- Dynamic quiz option buttons -->
+          </div>
+
+          <div id="quizFeedback" class="feedback-box hidden">
+            <div id="feedbackResult" class="feedback-title">정답입니다!</div>
+            <p id="feedbackDesc" class="feedback-desc">설명이 들어갑니다.</p>
+          </div>
+        </div>
+
+        <!-- Quiz Final Result View -->
+        <div id="quizResultView" class="quiz-result-view hidden">
+          <div class="result-icon">🎉</div>
+          <h3>퀴즈 완료!</h3>
+          <p class="score-display">총 5문제 중 <span id="finalScoreText">5</span>문제를 맞히셨습니다.</p>
+          <button id="btnRestartQuiz" class="ctrl-btn primary">다시 도전하기 🔄</button>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btnNextQuestion" class="ctrl-btn primary hidden">다음 문제 ➔</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/stageData.js"></script>
+  <script src="js/quizData.js"></script>
+  <script src="js/simulationEngine.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

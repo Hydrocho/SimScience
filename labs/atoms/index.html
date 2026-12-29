@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atomic Lego - 분자 조립 게임</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;700;900&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="app-container">
+        <header>
+            <div class="logo">Atomic Lego</div>
+            <div class="controls">
+                <select id="reaction-select" class="reaction-select">
+                    <option value="hydrogen">수소와 산소의 반응</option>
+                    <option value="methane">메테인의 연소</option>
+                    <option value="copper">구리의 연소</option>
+                    <option value="magnesium_hcl">염산과 마그네슘의 반응</option>
+                    <option value="ammonia_synthesis">암모니아 생성</option>
+                    <option value="h2o2_decomposition">과산화 수소의 분해</option>
+                    <option value="silver_nitrate_reaction">염화 나트륨과 질산 은의 반응</option>
+                    <option value="magnesium_combustion">마그네슘의 연소</option>
+                </select>
+                <button id="verify-btn" class="verify-btn">검증 시작</button>
+                <button id="reset-btn" class="reset-btn">초기화</button>
+            </div>
+        </header>
+
+        <main>
+            <div class="instruction-card">
+                <h1>물 분자(H₂O) 조립 연구소</h1>
+                <p>수소(H₂)와 산소(O₂) 분자를 잡아 <strong>심하게 흔들어</strong> 원자로 분리하세요. 그 후 원자들을 결합하여 물 분자를 만드세요.</p>
+            </div>
+
+            <div id="game-canvas" class="game-canvas">
+                <!-- Atoms and Molecules will be rendered here -->
+            </div>
+        </main>
+
+        <div id="result-modal" class="modal hidden">
+            <div class="modal-content">
+                <div id="result-icon" class="result-icon"></div>
+                <h2 id="result-title"></h2>
+                <p id="result-desc"></p>
+                <button onclick="resetGame()" class="modal-btn">다시 시작하기</button>
+            </div>
+        </div>
+    </div>
+    <script src="molecules.js"></script>
+    <script src="main.js"></script>
+</body>
+</html>
