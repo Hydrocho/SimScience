@@ -1,10 +1,16 @@
 import { applyMove, createGameState, getOpponent, BOARD_SIZE } from './gomoku-core.mjs?v=board19';
 import { applySoloResult, calculateLevel, chooseAiMove } from './gomoku-ai.mjs?v=board19';
-import { createRoom } from '../multiplayer/peer-room.mjs';
+import { createRoom } from '../multiplayer/peer-room.mjs?v=turn1';
 
 const $ = id => document.getElementById(id);
 const name = { black: '흑', white: '백' };
-const room = createRoom({ game: 'gomoku-v1', onState, onMessage });
+const room = createRoom({
+  game: 'gomoku-v1', onState, onMessage,
+  iceEndpoint: 'https://classplay-ice.hydrocho-games.workers.dev/ice',
+  onRoute(route) {
+    $('connection-label').textContent = route === 'relay' ? 'TURN 중계 연결' : '직접 연결';
+  }
+});
 let mode, seat, game, round, count, timer, requested, offered;
 let difficulty = 'normal';
 let progress = applySoloResult({}, { result: 'draw', difficulty });
@@ -17,6 +23,7 @@ function screen(id) {
 function leave(message = '') {
   clearTimeout(timer);
   room.close();
+  $('connection-label').textContent = '19 × 19 · 쌍삼 금지';
   mode = null;
   $('room-status').textContent = '';
   $('notice').hidden = !message;
