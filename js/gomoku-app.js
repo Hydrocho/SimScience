@@ -1,5 +1,5 @@
 import { applyMove, createGameState, getOpponent, BOARD_SIZE } from './gomoku-core.mjs?v=board19';
-import { applySoloResult, calculateLevel, chooseAiMove } from './gomoku-ai.mjs?v=board19';
+import { applySoloResult, calculateLevel, chooseAiMove, DIFFICULTY_LABELS } from './gomoku-ai.mjs?v=board19';
 import { createRoom } from '../multiplayer/peer-room.mjs?v=turn1';
 
 const $ = id => document.getElementById(id);
@@ -16,7 +16,11 @@ let difficulty = 'normal';
 let progress = applySoloResult({}, { result: 'draw', difficulty });
 
 function screen(id) {
-  for (const key of ['home', 'wait', 'game']) $(key).hidden = key !== id;
+  for (const key of ['home', 'wait', 'game', 'practice']) $(key).hidden = key !== id;
+  const playing = id === 'game';
+  $('lobby').hidden = $('portal').hidden = playing;
+  (playing ? $('hud') : document.querySelector('main')).append($('tools'));
+  $('options').close();
   window.scrollTo(0, 0);
 }
 
@@ -62,6 +66,8 @@ function start(type, color) {
   mode = type;
   seat = color;
   round = 0;
+  $('connection-label').textContent = type === 'solo' ? 'AI · ' + DIFFICULTY_LABELS[difficulty] :
+    type === 'online' ? '친구와 대국' : '한 기기 대국';
   screen('game');
   reset();
 }
@@ -100,11 +106,12 @@ function play(row, col, remote = false) {
   if (mode !== 'local' && (color === seat) === remote) return;
   const next = applyMove(game, { row, col, color });
   if (!next.ok) {
-    if (!remote) $('room-status').textContent = next.reason === 'double-three' ? '쌍삼은 둘 수 없습니다.' : '다른 자리에 두세요.';
+    if (!remote) setStatus(next.reason === 'double-three' ? '쌍삼은 둘 수 없습니다.' : '다른 자리에 두세요.');
     return;
   }
   if (!remote && mode === 'online' && !transmit({ type: 'move', row, col })) return;
   game = next;
+  stoneSound(color);
   count++;
   if (count === BOARD_SIZE ** 2) game.status = 'finished';
   if (mode === 'solo' && game.status === 'playing' && game.turn === 'white') {
@@ -165,6 +172,11 @@ const cells = Array.from({ length: BOARD_SIZE ** 2 }, (_, i) => {
   return el;
 });
 
+function setStatus(text) {
+  $('room-status').classList.toggle('long', text.length > 8);
+  $('room-status').textContent = text;
+}
+
 function render() {
   const local = mode === 'local';
   const done = game.status === 'finished';
@@ -192,9 +204,9 @@ function render() {
     $(color + '-seat').classList.toggle('turn-' + color + '-active', !done && game.turn === color);
   }
   const result = game.winner ? name[game.winner] + ' 승리!' : '무승부';
-  const turn = local ? name[game.turn] + ' 차례' : mine ? '내 차례 · ' + name[seat] :
+  const turn = local ? name[game.turn] + ' 차례' : mine ? '내 차례' :
     mode === 'solo' ? 'AI가 생각 중입니다' : '친구 차례';
-  $('room-status').textContent = done ? result : turn;
+  setStatus(done ? result : turn);
   const again = $('reset-game-btn');
   again.disabled = mode === 'online' && (!done || requested);
   again.textContent = requested ? '응답 대기 중' : offered ? '재대국 수락' : '다시 하기';
@@ -218,12 +230,59 @@ $('copy').onclick = async () => {
 $('cancel').onclick = $('leave-room-btn').onclick = () => leave();
 window.addEventListener('pagehide', () => leave());
 $('local').onclick = () => start('local');
+$('solo').onclick = () => screen('practice');
+$('back').onclick = () => screen('home');
 $('solo-start-btn').onclick = () => start('solo', 'black');
 for (const button of document.querySelectorAll('[data-difficulty]')) {
+  button.setAttribute('aria-pressed', String(button.dataset.difficulty === difficulty));
   button.onclick = () => {
-    document.querySelector('.difficulty-btn.active').classList.remove('active');
+    document.querySelector('[data-difficulty].active').classList.remove('active');
     button.classList.add('active');
+    for (const item of document.querySelectorAll('[data-difficulty]'))
+      item.setAttribute('aria-pressed', String(item === button));
     difficulty = button.dataset.difficulty;
   };
 }
+let audio;
+function unlockAudio() {
+  if (!$('sfx').checked || !window.AudioContext) return;
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
+  } catch { /* Sound is optional. */ }
+}
+document.addEventListener('click', unlockAudio, true);
+function stoneSound(color) {
+  if (!$('sfx').checked || audio?.state !== 'running') return;
+  const length = Math.ceil(audio.sampleRate * .065);
+  const buffer = audio.createBuffer(1, length, audio.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    const t = i / audio.sampleRate;
+    const impact = Math.sin(t * (color === 'black' ? 4700 : 6400));
+    samples[i] = (.28 * impact + .24 * (Math.random() - .5)) * Math.exp(-t * 105);
+  }
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audio.destination);
+  source.start();
+}
+function applySettings() {
+  $('sound').setAttribute('aria-pressed', String($('sfx').checked));
+  for (const key of ['marker', 'preview']) document.body.classList.toggle('no-' + key, !$(key).checked);
+}
+for (const key of ['sfx', 'marker', 'preview']) {
+  try { $(key).checked = localStorage.getItem('omok-' + key) !== 'off'; } catch {}
+  $(key).onchange = () => {
+    try { localStorage.setItem('omok-' + key, $(key).checked ? 'on' : 'off'); } catch {}
+    applySettings();
+  };
+}
+$('settings').onclick = () => $('options').showModal();
+$('sound').onclick = () => {
+  $('sfx').checked = !$('sfx').checked;
+  $('sfx').onchange();
+  unlockAudio();
+};
+applySettings();
 showProgress();
