@@ -10,8 +10,6 @@
     href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;800;900&family=Outfit:wght@600;700;800&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
     :root {
       --ink: #172033;
@@ -114,104 +112,6 @@
       max-width: 1600px;
       margin: 0 auto;
       padding: clamp(1rem, 2.5vw, 2rem);
-    }
-
-    .student-layout {
-      display: grid;
-      gap: 1.5rem;
-      grid-template-columns: 280px 1fr;
-      align-items: start;
-    }
-
-    #student-screen.in-game {
-      grid-template-columns: 1fr;
-    }
-
-    #student-screen.in-game>aside.stack {
-      display: none;
-    }
-
-    .teacher-layout {
-      display: grid;
-      gap: 1.5rem;
-      grid-template-columns: minmax(280px, 360px) 1fr;
-      align-items: start;
-    }
-
-    .start-container {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      min-height: 60vh;
-      width: 100%;
-    }
-
-    .start-card {
-      width: 100%;
-      max-width: 760px;
-      padding: 2.5rem;
-    }
-
-    .start-card h2 {
-      text-align: center;
-      font-size: 1.8rem;
-      margin: 0 0 0.5rem;
-      font-weight: 800;
-    }
-
-    .start-card>p {
-      text-align: center;
-      color: var(--muted);
-      margin: 0 0 2.5rem;
-      font-weight: 600;
-      font-size: 0.95rem;
-    }
-
-    .start-grid {
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
-      gap: 2rem;
-      align-items: stretch;
-    }
-
-    .start-col {
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 1.5rem;
-    }
-
-    .start-col h3 {
-      margin: 0 0 0.5rem;
-      font-size: 1.2rem;
-      font-weight: 800;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .start-divider {
-      width: 1px;
-      background: var(--line);
-      margin: 0 1rem;
-    }
-
-    .field-group {
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-    }
-
-    @media (max-width: 680px) {
-      .start-grid {
-        grid-template-columns: 1fr;
-      }
-
-      .start-divider {
-        height: 1px;
-        width: 100%;
-        margin: 1rem 0;
-      }
     }
 
     .panel {
@@ -352,13 +252,6 @@
       background: var(--red);
     }
 
-    .mode-tabs {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 0.5rem;
-    }
-
-    .mode-tab,
     .difficulty-btn {
       min-height: 2.5rem;
       border-radius: 8px;
@@ -368,7 +261,6 @@
       font-weight: 900;
     }
 
-    .mode-tab.active,
     .difficulty-btn.active {
       color: #ffffff;
       background: var(--blue);
@@ -410,86 +302,6 @@
       margin-top: 0.2rem;
       font-size: 1.35rem;
       font-family: 'Outfit', sans-serif;
-    }
-
-    .permission {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      padding: 0.8rem;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: var(--surface-soft);
-    }
-
-    .permission strong {
-      display: block;
-      margin-bottom: 0.15rem;
-    }
-
-    .permission small {
-      color: var(--muted);
-      font-weight: 700;
-    }
-
-    .room-list {
-      display: grid;
-      gap: 0.55rem;
-      min-height: 7rem;
-    }
-
-    .room-item {
-      text-align: left;
-      width: 100%;
-      display: grid;
-      gap: 0.3rem;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 0.8rem;
-      background: #fff;
-      color: var(--ink);
-    }
-
-    .room-item:hover {
-      border-color: var(--blue);
-    }
-
-    .room-title-line {
-      display: flex;
-      justify-content: space-between;
-      gap: 0.5rem;
-      align-items: center;
-      font-weight: 900;
-    }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      min-height: 1.5rem;
-      padding: 0 0.5rem;
-      border-radius: 999px;
-      background: #e0ecff;
-      color: #1d4ed8;
-      font-size: 0.75rem;
-      font-weight: 900;
-    }
-
-    .room-meta {
-      color: var(--muted);
-      font-size: 0.82rem;
-      font-weight: 700;
-      line-height: 1.45;
-    }
-
-    .empty {
-      color: var(--muted);
-      font-weight: 800;
-      padding: 1rem;
-      border: 1px dashed var(--line);
-      border-radius: 8px;
-      background: var(--surface-soft);
-      text-align: center;
     }
 
     .game {
@@ -717,36 +529,45 @@
       display: none !important;
     }
 
-    @media (max-width: 600px) {
 
-      .student-layout,
-      .teacher-layout,
-      .game {
-        grid-template-columns: 1fr;
-      }
-
-      .board-wrap {
-        width: min(100%, 600px);
-      }
-    }
-
-    @media (max-width: 560px) {
-      .topbar {
-        align-items: flex-start;
-        flex-direction: column;
-      }
-
-      .input-row {
-        grid-template-columns: 1fr;
-      }
-
-      .metrics {
-        grid-template-columns: 1fr;
-      }
+    main {max-width: 980px; align-self: start;}
+    [hidden] {display:none!important}
+    .room-meta, .hint {font-size:.88rem;color:var(--muted);line-height:1.65;margin:0}
+    #home {margin: 4vh auto; max-width:850px}
+    .choices {display:grid; grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+    .panel {border-radius:18px;padding:clamp(16px,3vw,28px)}
+    .panel h2 {margin:0;font-size:1.18rem}
+    h2 i {color:var(--blue); margin-right:6px}
+    .intro {margin-bottom:24px}
+    .intro h2 {font-size:1.65rem;letter-spacing:-.045em;margin:0 0 8px}
+    .intro p {margin:0;color:var(--muted)}
+    .stack {gap:14px}
+    .field {min-width:0;letter-spacing:.14em;font-weight:700}
+    .field::placeholder {letter-spacing:0;font-weight:400}
+    #wait {max-width:470px;margin:7vh auto;text-align:center}
+    #invite {font:800 clamp(32px,8vw,52px) monospace;letter-spacing:.12em;color:var(--blue)}
+    #game {grid-template-columns:minmax(0,1fr) 230px}
+    .stone.last::after {content:"";position:absolute;inset:35%;background:#f43f5e;border-radius:50%}
+    .stone.win {outline:3px solid #16a34a}
+    #room-status {margin:0}
+    #notice {margin-bottom:14px}
+    .room-side {gap:12px}
+    .game>div {min-width:0}
+    .board-wrap {overflow:hidden}
+    @media(max-width:760px) {
+      .choices,#game {grid-template-columns:minmax(0,1fr)}
+      #game {padding:8px;gap:10px}
+      #home {margin:0 auto}
+      main {padding:10px}
+      .room-side {grid-template-columns:1fr 1fr;gap:8px}
+      #room-status,.room-side .metrics {grid-column:1/-1}
+      .board-wrap {padding:5px}
+      .topbar {padding:12px;position:static}
+      .brand-icon {display:none}
+      .seat {padding:6px}
     }
   </style>
 </head>
-
 <body>
   <div class="shell">
     <header class="topbar">
@@ -754,135 +575,39 @@
         <div class="brand-icon"><i class="fa-solid fa-border-all"></i></div>
         <div>
           <h1>교실 오목</h1>
-          <div id="connection-label" class="room-meta">Supabase 연결 확인 중</div>
+          <div id="connection-label" class="room-meta">19 × 19 · 쌍삼 금지</div>
         </div>
       </div>
       <a class="nav-link" href="index.html"><i class="fa-solid fa-house"></i> 메인으로</a>
     </header>
 
     <main>
-      <div id="app-status" class="status">준비 중입니다.</div>
-
-      <!-- 1. Start Screen -->
-      <section id="start-screen" class="screen" data-screen>
-        <div class="start-container">
-          <div class="start-card panel">
-            <h2>교실 오목 시작하기</h2>
-            <p>교사는 로그인을 하고 오목판 생성을 허가하며, 학생은 닉네임을 입력하고 입장합니다.</p>
-
-            <div class="start-grid">
-              <!-- Student Entry -->
-              <div class="start-col student-col">
-                <h3><i class="fa-solid fa-graduation-cap"></i> 학생으로 입장</h3>
-                <form id="student-join-form" class="stack">
-                  <div class="field-group">
-                    <input id="nickname-input" class="field" maxlength="16" placeholder="사용할 닉네임 입력" required
-                      autocomplete="nickname">
-                  </div>
-                  <button type="submit" class="btn success" style="width: 100%;">오목 로비 입장</button>
-                </form>
-              </div>
-
-              <div class="start-divider"></div>
-
-              <!-- Teacher Entry -->
-              <div class="start-col teacher-col">
-                <h3><i class="fa-solid fa-chalkboard-user"></i> 교사로 시작</h3>
-                <p style="margin: 0; color: var(--muted); font-size: 0.9rem; line-height: 1.45;">
-                  Google 계정으로 로그인하여 학생들의 오목 생성을 제어합니다.
-                </p>
-                <button id="teacher-login-btn" class="btn" type="button" style="width: 100%;">
-                  <i class="fa-brands fa-google"></i> 교사 로그인
-                </button>
-              </div>
-            </div>
-          </div>
+      <section id="home">
+        <div class="intro">
+          <h2>누구와 한 판 둘까요?</h2>
+          <p>흑이 먼저 시작합니다. 가로, 세로, 대각선으로 다섯 돌을 이으면 승리합니다.</p>
         </div>
-      </section>
-
-      <!-- 2. Teacher Screen -->
-      <section id="teacher-screen" class="screen teacher-layout hidden" data-screen>
-        <!-- Left Side: Controls & Info -->
-        <aside class="stack">
-          <section class="panel">
-            <h2><i class="fa-solid fa-chalkboard-user"></i> 교사 제어판</h2>
-            <div class="permission">
-              <div>
-                <strong id="teacher-email">교사 계정</strong>
-                <small id="teacher-permission-label">오목 세션 닫힘</small>
-              </div>
-              <button id="permission-toggle-btn" class="btn success" type="button">세션 열기</button>
-            </div>
-
-            <div class="metrics" style="margin-top: 1rem;">
-              <div class="metric"><span>로비 학생</span><strong id="teacher-student-count">0</strong></div>
-              <div class="metric"><span>열린 방</span><strong id="teacher-room-count">0</strong></div>
-            </div>
-
-            <button id="teacher-logout-btn" class="btn danger" type="button" style="width: 100%; margin-top: 1rem;">
-              <i class="fa-solid fa-right-from-bracket"></i> 로그아웃
-            </button>
-          </section>
-
-          <!-- 학생 접속 안내 Panel -->
-          <section class="panel stack">
-            <h2><i class="fa-solid fa-qrcode"></i> 학생 접속 안내</h2>
-            <p style="color: var(--muted); font-size: 0.82rem; margin: 0; font-weight: 600;">
-              스마트폰 카메라로 QR 코드를 스캔하거나 아래 주소로 접속해 오목 로비로 들어올 수 있습니다.
-            </p>
-            <div id="teacher-qr-code" class="qr-box" title="클릭하면 크게 봅니다"
-              style="width: 100%; display: grid; place-content: center; background: #fff; padding: 12px; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; min-height: 160px;">
-            </div>
-            <div id="student-url-box" class="url-box"
-              style="word-break: break-all; padding: 8px 12px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 8px; font-size: 0.82rem; font-weight: 800; color: var(--muted);">
-            </div>
-          </section>
-        </aside>
-
-        <!-- Right Side: Classroom Games Monitor or Active Room Spectating -->
-        <section class="panel">
-          <div id="teacher-monitoring-view">
-            <h2><i class="fa-solid fa-desktop"></i> 오목방 실시간 모니터링</h2>
-            <p style="color: var(--muted); margin-bottom: 1rem; font-size: 0.9rem; font-weight: 600;">
-              학생들이 생성한 방 목록과 진행 상태를 모니터링합니다. 대국방을 클릭하여 관전자로 입장할 수도 있습니다.
-            </p>
-            <div id="teacher-room-list" class="room-list">
-              <div class="empty">아직 진행 중인 방이 없습니다.</div>
-            </div>
+        <div id="notice" class="status" role="alert" hidden></div>
+        <div class="choices">
+          <div class="stack">
+            <section class="panel stack">
+              <h2><i class="fa-solid fa-user-group"></i> 친구와 온라인 대국</h2>
+              <p class="hint">한 명이 방을 만들고 친구에게만 코드를 알려 주세요. 먼저 입장한 한 명과 대국합니다.</p>
+              <button id="host" class="btn">친구 초대하기</button>
+              <form id="join" class="input-row">
+                <input class="field" id="code" inputmode="numeric" autocomplete="off" aria-label="초대 코드" placeholder="숫자 6자리" maxlength="6" pattern="[0-9]{6}" required>
+                <button class="btn secondary">입장</button>
+              </form>
+              <p class="hint">온라인 대국은 PeerJS로 두 기기를 연결합니다. 창을 닫거나 새로고침하면 대국이 종료됩니다.</p>
+            </section>
+            <section class="panel stack">
+              <h2><i class="fa-solid fa-tablet-screen-button"></i> 한 기기로 둘이 하기</h2>
+              <button id="local" class="btn secondary">번갈아 두기</button>
+            </section>
           </div>
-          <!-- Placeholder container when teacher is spectating a room -->
-          <div id="teacher-room-view" class="hidden">
-            <!-- Dynamically moved room-panel will be appended here -->
-          </div>
-        </section>
-      </section>
-
-      <!-- 3. Student Screen -->
-      <section id="student-screen" class="screen student-layout hidden" data-screen>
-        <!-- Left Column: Student Lobby controls -->
-        <aside class="stack">
           <section class="panel stack">
-            <h2><i class="fa-solid fa-gamepad"></i> 오목 모드</h2>
-            <div class="mode-tabs" role="tablist" aria-label="오목 모드">
-              <button id="mode-multi-btn" class="mode-tab active" type="button">친구와 하기</button>
-              <button id="mode-solo-btn" class="mode-tab" type="button">혼자 하기</button>
-            </div>
-          </section>
-          <section class="panel">
-            <h2><i class="fa-solid fa-users"></i> 학생 로비</h2>
-            <div class="permission">
-              <div>
-                <strong id="student-name-label">학생</strong>
-                <small id="student-permission-label">교사 허가 대기 중</small>
-              </div>
-              <button id="create-room-btn" class="btn" type="button" disabled>방 만들기</button>
-            </div>
-          </section>
-
-          <section class="panel">
-            <h2><i class="fa-solid fa-list"></i> 방 목록</h2>
-            <div id="solo-panel" class="stack hidden">
-              <h2><i class="fa-solid fa-robot"></i> AI 대국</h2>
+            <h2><i class="fa-solid fa-robot"></i> 혼자 하기</h2>
+            <p class="hint">난이도를 고르고 흑돌로 시작하세요.</p>
               <div class="difficulty-grid" id="difficulty-grid">
                 <button class="difficulty-btn" type="button" data-difficulty="beginner">입문</button>
                 <button class="difficulty-btn" type="button" data-difficulty="easy">쉬움</button>
@@ -891,7 +616,6 @@
                 <button class="difficulty-btn" type="button" data-difficulty="challenge">도전</button>
               </div>
               <button id="solo-start-btn" class="btn success" type="button">AI 대국 시작</button>
-              <div id="solo-status" class="status">시작 버튼을 누르면 AI와 혼자 대국을 시작합니다.</div>
               <div class="metrics">
                 <div class="metric"><span>Level</span><strong id="solo-level">1</strong></div>
                 <div class="metric"><span>XP</span><strong id="solo-xp">0 / 30</strong></div>
@@ -900,49 +624,37 @@
                 <div class="metric"><span>연승</span><strong id="solo-streak">0</strong></div>
                 <div class="metric"><span>최고 연승</span><strong id="solo-best-streak">0</strong></div>
               </div>
-            </div>
-            <div id="room-list" class="room-list">
-              <div class="empty">아직 열린 방이 없습니다.</div>
-            </div>
-          </section>
-        </aside>
 
-        <!-- Right Column: Game Room Container -->
-        <div id="student-game-container">
-          <section class="panel" id="room-panel">
-            <div class="game">
-              <div>
-                <h2 id="room-title">방에 입장하면 오목판이 표시됩니다.</h2>
-                <div class="board-wrap">
-                  <div id="gomoku-board" class="board" aria-label="19x19 오목판"></div>
-                </div>
-              </div>
-              <aside class="room-side">
-                <div class="status" id="room-status">로비에서 방을 만들거나 입장하세요.</div>
-                <div class="seat" id="black-seat">
-                  <span><span class="dot black"></span> 흑</span>
-                  <small id="black-player">비어 있음</small>
-                </div>
-                <div class="seat" id="white-seat">
-                  <span><span class="dot white"></span> 백</span>
-                  <small id="white-player">비어 있음</small>
-                </div>
-                <div class="metrics">
-                  <div class="metric"><span>내 역할</span><strong id="my-seat">로비</strong></div>
-                  <div class="metric"><span>관전자</span><strong id="spectator-count">0</strong></div>
-                </div>
-                <button id="reset-game-btn" class="btn secondary" type="button" disabled><i
-                    class="fa-solid fa-rotate-right"></i> 새 판 시작</button>
-                <button id="leave-room-btn" class="btn danger" type="button" disabled><i
-                    class="fa-solid fa-door-open"></i> 방 나가기</button>
-              </aside>
-            </div>
           </section>
         </div>
       </section>
+      <section id="wait" class="panel stack" hidden>
+        <h2 id="phase" role="status"></h2>
+        <output id="invite"></output>
+        <p class="hint" id="help"></p>
+        <button class="btn" id="copy">초대 코드 복사</button>
+        <button class="btn secondary" id="cancel">취소</button>
+      </section>
+      <section id="game" class="game panel" hidden>
+        <div>
+          <div class="board-wrap">
+            <div id="gomoku-board" class="board" aria-label="19×19 오목판"></div>
+          </div>
+        </div>
+        <aside class="room-side">
+          <div class="status" role="status" id="room-status"></div>
+          <div class="seat" id="black-seat"><span><span class="dot black"></span> 흑</span><small id="black-player"></small></div>
+          <div class="seat" id="white-seat"><span><span class="dot white"></span> 백</span><small id="white-player"></small></div>
+          <div class="metrics">
+            <div class="metric"><span>내 돌</span><strong id="my-seat"></strong></div>
+            <div class="metric"><span>착수</span><strong id="count"></strong></div>
+          </div>
+          <button id="reset-game-btn" class="btn secondary">다시 하기</button>
+          <button id="leave-room-btn" class="btn danger">나가기</button>
+        </aside>
+      </section>
     </main>
   </div>
-
   <div id="result-popup" class="result-popup hidden" role="dialog" aria-modal="false" aria-live="polite"
     aria-labelledby="result-popup-title">
     <div class="result-popup-box">
@@ -954,7 +666,7 @@
   </div>
 
   <script type="module" src="./js/gomoku-result-popup.mjs"></script>
-  <script type="module" src="./js/gomoku-app.js?v=board19"></script>
+  <script type="module" src="./js/gomoku-app.js?v=peer1"></script>
 </body>
 
 </html>
