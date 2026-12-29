@@ -66,7 +66,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 1rem;
-      padding: 1rem clamp(1rem, 3vw, 2rem);
+      padding: 6px clamp(12px, 2vw, 24px);
+      min-height: 44px;
       background: rgba(255, 255, 255, 0.92);
       border-bottom: 1px solid var(--line);
       position: sticky;
@@ -77,13 +78,14 @@
     .brand {
       display: flex;
       align-items: center;
-      gap: 0.75rem;
+      gap: 10px;
+      white-space: nowrap;
       min-width: 0;
     }
 
     .brand-icon {
-      width: 2.5rem;
-      height: 2.5rem;
+      width: 30px;
+      height: 30px;
       border-radius: 8px;
       display: grid;
       place-items: center;
@@ -95,7 +97,7 @@
     h1 {
       margin: 0;
       font-family: 'Outfit', 'Noto Sans KR', sans-serif;
-      font-size: clamp(1.25rem, 3vw, 1.8rem);
+      font-size: 1.1rem;
       letter-spacing: 0;
     }
 
@@ -554,6 +556,16 @@
     .room-side {gap:12px}
     .game>div {min-width:0}
     .board-wrap {overflow:hidden}
+    #connection-label {font-size:.8rem;border-left:1px solid var(--line);padding-left:10px}
+    @media(min-width:761px) {
+      main:has(#game:not([hidden])) {padding:10px 16px}
+      #game {
+        --side:clamp(380px, 100dvh - 90px, 600px);
+        max-width:calc(var(--side) + 280px);
+        margin:auto;
+        padding:12px;
+      }
+    }
     @media(max-width:760px) {
       .choices,#game {grid-template-columns:minmax(0,1fr)}
       #game {padding:8px;gap:10px}
@@ -562,7 +574,11 @@
       .room-side {grid-template-columns:1fr 1fr;gap:8px}
       #room-status,.room-side .metrics {grid-column:1/-1}
       .board-wrap {padding:5px}
-      .topbar {padding:12px;position:static}
+      .topbar {gap:6px;position:static}
+      .brand {gap:6px}
+      h1 {font-size:1rem}
+      #connection-label {font-size:.72rem;padding-left:6px}
+      .nav-link {font-size:.8rem}
       .brand-icon {display:none}
       .seat {padding:6px}
     }
@@ -573,10 +589,8 @@
     <header class="topbar">
       <div class="brand">
         <div class="brand-icon"><i class="fa-solid fa-border-all"></i></div>
-        <div>
-          <h1>교실 오목</h1>
-          <div id="connection-label" class="room-meta">19 × 19 · 쌍삼 금지</div>
-        </div>
+        <h1>교실 오목</h1>
+        <div id="connection-label" class="room-meta">19 × 19 · 쌍삼 금지</div>
       </div>
       <a class="nav-link" href="index.html"><i class="fa-solid fa-house"></i> 메인으로</a>
     </header>
