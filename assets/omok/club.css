@@ -54,8 +54,12 @@ main{min-height:100dvh;position:relative;isolation:isolate}
 #host{height:17cqw;font-size:7.4cqw}
 #join{display:grid;grid-template-columns:minmax(0,1fr) 29%;gap:2cqw;margin-top:1.2cqw}
 #join button,#code{height:13cqw}
-#code{min-width:0;text-align:center;font-size:6cqw;color:var(--ink);border-radius:3cqw;background:#fff8ea;box-shadow:inset 0 3px 6px #63361e44;border:3px double #c19e74}
-#code::placeholder{font-size:4.9cqw;color:#675b50}
+#code,#nickname{min-width:0;text-align:center;font-size:6cqw;color:var(--ink);border-radius:3cqw;background:#fff8ea;box-shadow:inset 0 3px 6px #63361e44;border:3px double #c19e74}
+#code::placeholder,#nickname::placeholder{font-size:4.9cqw;color:#675b50}
+#nickname-form{display:grid;gap:3cqw;margin:3cqw 0}
+#nickname-form label{font-size:5cqw;color:#ffe782}
+#nickname{height:14cqw;width:100%;font-size:max(16px,6cqw)}
+#nickname-hint{line-height:1.45;margin-bottom:2cqw}
 hr{background:#fffbd5cc;width:100%;height:3px;border:0;border-radius:100%;margin:2.2cqw auto;transform:rotate(-.6deg)}
 .chalk{position:absolute;bottom:2px;left:15%;background:#ffce5d;width:14%;height:3cqw;border-radius:4px;border-bottom:1.3cqw solid #57526e;box-shadow:0 2px 6px #0009}
 .chalk::after{content:"";position:absolute;left:130%;width:55%;bottom:-1cqw;height:1.6cqw;border-radius:3px;background:#fff6de}
@@ -116,7 +120,9 @@ body:not(.no-marker) .stone.last{outline:clamp(2px,.32vmin,4px) solid #df3238;ou
 #room-status.long{font-size:6.8cqw}
 .seat{font-size:7cqw;border:solid .65cqw #fff7dfb3;border-radius:6cqw;height:18%;display:flex;align-items:center;gap:2cqw;padding:0 4cqw 0 0;background:#05251f88;position:relative}
 .seat i:first-child{align-self:end;width:32%;margin-bottom:-2cqw;filter:drop-shadow(0 3px 4px #09180f88)}
-.seat span{flex:1;border-left:2px solid #f6e9bd66}
+.seat span{flex:1;min-width:0;border-left:2px solid #f6e9bd66;overflow-wrap:anywhere;line-height:1.1}
+.seat span.long-name{font-size:.7em}
+.seat.mine::after{content:"나";position:absolute;left:1%;top:-10%;font-size:.6em;color:var(--ink);background:#ffe471;border-radius:1em;padding:.1em .38em}
 .turn-black-active,.turn-white-active{background:#53602f77;border-color:#ffdf48;box-shadow:0 0 12px #ffde45a3,inset 0 0 6px #ffe66785}
 .info{font-size:5cqw}
 .info strong{font-size:7cqw;display:block;font-weight:400}

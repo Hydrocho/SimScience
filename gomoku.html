@@ -7,7 +7,7 @@
   <title>교실 오목</title>
   <link rel="icon" href="data:,">
   <link rel="preload" as="font" type="font/ttf" href="assets/omok/Jua.ttf" crossorigin>
-  <link rel="stylesheet" href="assets/omok/club.css">
+  <link rel="stylesheet" href="assets/omok/club.css?v=names1">
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -38,6 +38,16 @@
           <hr>
           <button id="solo" class="btn aqua"><svg><use href="#bot"/></svg>혼자 하기</button>
           <button id="local" class="btn blue"><span class="pair"><i class="black"></i><i class="white"></i></span>한 기기로 둘이 하기</button>
+        </section>
+        <section id="identity" hidden>
+          <h2 id="identity-title">친구 초대하기</h2>
+          <form id="nickname-form">
+            <label for="nickname">내 닉네임</label>
+            <input id="nickname" maxlength="8" autocomplete="off" placeholder="최대 8자 · 선택" aria-describedby="nickname-hint">
+            <p id="nickname-hint">친구에게 표시할 이름을 입력하세요.<br>비워 두면 기본 이름으로 시작해요.</p>
+            <button class="btn" id="confirm-name">초대 코드 만들기</button>
+          </form>
+          <button class="back" id="identity-back">← 로비로</button>
         </section>
         <section id="practice" hidden>
           <h2>혼자 하기</h2>
@@ -101,6 +111,6 @@
     </div>
   </div>
   <script type="module" src="js/gomoku-result-popup.mjs?v=club"></script>
-  <script type="module" src="js/gomoku-app.js?v=club"></script>
+  <script type="module" src="js/gomoku-app.js?v=names1"></script>
 </body>
 </html>

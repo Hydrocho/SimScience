@@ -12,11 +12,18 @@ const room = createRoom({
   }
 });
 let mode, seat, game, round, count, timer, requested, offered;
+let joinCode, myName = '', friendName = null;
+
+function cleanName(value) {
+  if (typeof value !== 'string') return '';
+  return value.slice(0, 32).normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu, '').trim()
+    .slice(0, 8).replace(/[\uD800-\uDBFF]$/, '');
+}
 let difficulty = 'normal';
 let progress = applySoloResult({}, { result: 'draw', difficulty });
 
 function screen(id) {
-  for (const key of ['home', 'wait', 'game', 'practice']) $(key).hidden = key !== id;
+  for (const key of ['home', 'wait', 'game', 'practice', 'identity']) $(key).hidden = key !== id;
   const playing = id === 'game';
   $('lobby').hidden = $('portal').hidden = playing;
   (playing ? $('hud') : document.querySelector('main')).append($('tools'));
@@ -29,6 +36,7 @@ function leave(message = '') {
   room.close();
   $('connection-label').textContent = '19 × 19 · 쌍삼 금지';
   mode = null;
+  friendName = null;
   $('room-status').textContent = '';
   $('notice').hidden = !message;
   $('notice').textContent = message;
@@ -51,6 +59,7 @@ function onState(state, info) {
   }
   if (state === 'ready') {
     start('online', info === 'host' ? 'black' : 'white');
+    transmit({ type: 'nickname', name: myName });
     return;
   }
   const waiting = state === 'waiting';
@@ -89,6 +98,11 @@ function transmit(data) {
 }
 
 function onMessage(data) {
+  if (mode === 'online' && data?.type === 'nickname' && friendName === null) {
+    friendName = cleanName(data.name);
+    renderPlayers();
+    return;
+  }
   if (mode !== 'online' || data?.round !== round || data.count !== count) return;
   if (data.type === 'again' && game.status === 'finished') {
     offered = true;
@@ -177,6 +191,18 @@ function setStatus(text) {
   $('room-status').textContent = text;
 }
 
+function renderPlayers() {
+  for (const color of ['black', 'white']) {
+    const self = color === seat;
+    const player = $(color + '-player');
+    const nickname = mode === 'online' && (self ? myName : friendName);
+    player.textContent = nickname || (mode === 'local' ? (color === 'black' ? '1P' : '2P') :
+      self ? '나' : mode === 'solo' ? 'AI' : '친구');
+    player.classList.toggle('long-name', player.textContent.length > 4);
+    $(color + '-seat').classList.toggle('mine', mode === 'online' && self && !!myName);
+  }
+}
+
 function render() {
   const local = mode === 'local';
   const done = game.status === 'finished';
@@ -198,9 +224,8 @@ function render() {
   });
   $('my-seat').textContent = local ? '교대' : name[seat];
   $('count').textContent = count + '수';
+  renderPlayers();
   for (const color of ['black', 'white']) {
-    $(color + '-player').textContent = local ? (color === 'black' ? '1P' : '2P') :
-      color === seat ? '나' : mode === 'solo' ? 'AI' : '친구';
     $(color + '-seat').classList.toggle('turn-' + color + '-active', !done && game.turn === color);
   }
   const result = game.winner ? name[game.winner] + ' 승리!' : '무승부';
@@ -219,8 +244,23 @@ $('reset-game-btn').onclick = () => {
   if (offered) reset();
   else render();
 };
-$('host').onclick = room.host;
-$('join').onsubmit = event => { event.preventDefault(); room.join($('code').value); };
+function askName(code = '') {
+  joinCode = code;
+  $('identity-title').textContent = code ? '친구 방 입장' : '친구 초대하기';
+  $('confirm-name').textContent = code ? '입장하기' : '초대 코드 만들기';
+  screen('identity');
+  $('nickname').focus();
+}
+$('host').onclick = () => askName();
+$('join').onsubmit = event => { event.preventDefault(); askName($('code').value); };
+$('identity-back').onclick = () => screen('home');
+$('nickname-form').onsubmit = event => {
+  event.preventDefault();
+  myName = cleanName($('nickname').value);
+  $('nickname').value = myName;
+  if (joinCode) room.join(joinCode);
+  else room.host();
+};
 $('copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText($('invite').textContent);
