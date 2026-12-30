@@ -1,5 +1,5 @@
-import { isConnected, supabaseClient } from './supabase.js?v=teacher1';
-import { ClassroomNetwork } from './network.js?v=teacher1';
+import { LottoNetwork } from './lotto-network.mjs?v=2';
+
 import {
   canSubmitSelection,
   createRoundId,
@@ -12,9 +12,6 @@ import {
 } from './lotto-core.mjs';
 
 void [canSubmitSelection, createRoundId, drawRandomNumbers, evaluateTicket, normalizeNumbers, sortRanking, toggleSelection];
-
-const SUPABASE_URL = 'https://vdyvpsteofvhbvvrilxe.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZkeXZwc3Rlb2Z2aGJ2dnJpbHhlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1MzQ4ODMsImV4cCI6MjA5NTExMDg4M30.9kYsTmJGigMpanoj0CWFdHOZkDTUXqZo8neNuBxXIYU';
 
 const state = {
   mode: 'start',
@@ -77,9 +74,6 @@ function buildStudentUrl(pin) {
 }
 
 async function ensureTeacherAllowed() {
-  if (!supabaseClient) {
-    throw new Error('Supabase 연결을 사용할 수 없습니다.');
-  }
 
   const session = await TeacherAuth.login();
   if (!session) return null;
@@ -124,8 +118,24 @@ function bindTeacherRoundControls() {
   renderManualWinningGrid();
 }
 
+function connectRoom() {
+  const network = new LottoNetwork();
+  network.on('disconnect', message => {
+    stopTimer();
+    state.network = null;
+    showScreen('start-screen');
+    setStatus(message + ' 새로고침 후 다시 참여하세요.', 'error');
+    const retry = document.createElement('button');
+    retry.textContent = '새로고침';
+    retry.onclick = () => location.reload();
+    $('app-status').append(retry);
+    document.querySelectorAll('#start-screen button').forEach(b => b.disabled = true);
+  });
+  return network;
+}
+
 async function createTeacherRoom() {
-  if (state.creatingRoom) return;
+  if (state.creatingRoom || state.network) return;
 
   const startButton = $('teacher-start-btn');
   let roomCreated = false;
@@ -141,7 +151,7 @@ async function createTeacherRoom() {
     const pin = generatePin();
     state.mode = 'teacher';
     state.pin = pin;
-    state.network = new ClassroomNetwork(SUPABASE_URL, SUPABASE_ANON_KEY);
+    state.network = connectRoom();
     state.students = [];
     state.submissions = new Map();
 
@@ -162,9 +172,9 @@ async function createTeacherRoom() {
       renderTeacherRoom();
     });
 
-    const joined = await state.network.joinSession(pin, 'Teacher', 'teacher', { game: 'lotto' });
+    const joined = await state.network.joinSession(pin, 'Teacher', 'teacher');
     if (!joined) {
-      throw new Error('로또 방을 만들지 못했습니다. 잠시 후 다시 시도하세요.');
+      throw new Error(state.network.error);
     }
     roomCreated = true;
 
@@ -176,6 +186,7 @@ async function createTeacherRoom() {
     setStatus(error.message || '교사용 방을 만들 수 없습니다.', 'error');
   } finally {
     state.creatingRoom = false;
+    if (!roomCreated) state.network = null;
     if (!roomCreated && startButton) {
       startButton.disabled = false;
     }
@@ -184,6 +195,7 @@ async function createTeacherRoom() {
 
 async function joinStudentRoom(event) {
   event.preventDefault();
+  if (state.creatingRoom || state.network) return;
 
   const form = event.currentTarget;
   const room = (
@@ -207,10 +219,6 @@ async function joinStudentRoom(event) {
     setStatus('이름 또는 별명을 입력하세요.', 'error');
     return;
   }
-  if (!isConnected()) {
-    setStatus('Supabase 연결을 사용할 수 없습니다.', 'error');
-    return;
-  }
 
   // --- 버튼 및 입력 필드 피드백 (로딩 상태) ---
   const submitBtn = form.querySelector('button[type="submit"]');
@@ -226,8 +234,10 @@ async function joinStudentRoom(event) {
 
   state.mode = 'student';
   state.pin = room;
-  state.network = new ClassroomNetwork(SUPABASE_URL, SUPABASE_ANON_KEY);
-
+  state.network = connectRoom();
+  state.network.on('accepted', ({roundId}) => {
+    if (state.roundId === roundId) setStatus('번호가 제출되었습니다.', 'success');
+  });
   state.network.on('onGameStart', (payload) => {
     if (payload?.game !== 'lotto') return;
     state.roundId = payload.roundId;
@@ -256,15 +266,14 @@ async function joinStudentRoom(event) {
   });
 
   setStudentRoomFields(room);
-  showScreen('student-screen');
+
   setStatus('방에 접속하는 중입니다.');
 
-  const joined = await state.network.joinSession(room, nickname, 'student', {
-    game: 'lotto',
-    submitted: false,
-  });
+  const joined = await state.network.joinSession(room, nickname, 'student');
+
   if (!joined) {
-    setStatus('방 접속에 실패했습니다. 방 코드를 확인하세요.', 'error');
+    setStatus(state.network.error, 'error');
+    state.network = null;
     // 실패 시 상태 복원
     if (submitBtn) {
       submitBtn.classList.remove('loading');
@@ -276,12 +285,13 @@ async function joinStudentRoom(event) {
     return;
   }
 
-  // --- 버튼 및 입력 필드 피드백 (접속 완료 상태) ---
-  if (submitBtn) {
-    submitBtn.classList.remove('loading');
-    submitBtn.classList.add('success');
-    submitBtn.innerHTML = '<i class="fa-solid fa-circle-check"></i> 접속 완료!';
-  }
+  showScreen('student-screen');
+  $('student-name-active').value = nickname;
+  $('student-join-form-active').querySelectorAll('input,button').forEach(el => el.disabled = true);
+  const activeButton = $('student-join-form-active').querySelector('button[type="submit"]');
+  activeButton.classList.remove('loading');
+  activeButton.classList.add('success');
+  activeButton.textContent = '접속 완료!';
 
   setStatus('접속 완료. 교사의 시작을 기다리세요.', 'success');
 }
@@ -536,7 +546,7 @@ async function useRandomDraw() {
   renderRanking();
   
   if (state.network) {
-    state.network.broadcastRankings({
+    state.network.send('onRankingUpdate', {
       game: 'lotto',
       roundId: state.roundId,
       draw: state.draw,
@@ -634,15 +644,15 @@ function submitStudentTicket(autoSubmitted = false) {
 
   state.submitted = true;
   const numbers = normalizeNumbers(state.selectedNumbers);
-  state.network.sendResult(0, {
+  state.network.send('submit', {
     game: 'lotto',
     roundId: state.roundId,
     numbers,
     autoSubmitted,
     submittedAt: Date.now(),
   });
-  state.network.updatePresenceState({ game: 'lotto', submitted: true });
-  setStatus(autoSubmitted ? '시간 종료로 자동 제출되었습니다.' : '번호가 제출되었습니다.');
+  setStatus('번호를 전송하고 있습니다.');
+
   renderStudentSelection();
   return true;
 }
@@ -707,9 +717,9 @@ function renderMyResult() {
 
   result.hidden = false;
   result.innerHTML = `
-    <h3>${state.myResult.result.rankLabel}</h3>
-    <p>${state.myResult.result.matchCount}개 일치</p>
-    <p>맞힌 번호: ${state.myResult.result.matchedNumbers.join(', ') || '없음'}</p>
+    <h3>${escapeHtml(state.myResult.result.rankLabel)}</h3>
+    <p>${escapeHtml(state.myResult.result.matchCount)}개 일치</p>
+    <p>맞힌 번호: ${escapeHtml(state.myResult.result.matchedNumbers.join(', ') || '없음')}</p>
     <p>보너스 번호: ${state.myResult.result.bonusMatched ? '일치' : '불일치'}</p>
   `;
   setStatus('내 결과가 공개되었습니다.', 'success');
@@ -856,14 +866,7 @@ function startTeacherRound() {
   }
 
   resetRoundState();
-  state.network.broadcastRoundReset({ game: 'lotto', roundId: state.roundId });
-  state.network.broadcastSettings({
-    game: 'lotto',
-    roundId: state.roundId,
-    state: 'selecting',
-    timerSeconds: state.timer.totalSeconds,
-  });
-  state.network.broadcastStart({ game: 'lotto', roundId: state.roundId });
+  state.network.send('onGameStart', { game: 'lotto', roundId: state.roundId });
 
   const startButton = $('start-round-btn');
   if (startButton) startButton.disabled = true;
@@ -899,7 +902,7 @@ function closeTeacherRound() {
   state.roundState = 'closed';
   stopTimer();
   if (state.network) {
-    state.network.broadcastForceSubmit({ game: 'lotto', roundId: state.roundId });
+    state.network.send('onForceSubmit', { game: 'lotto', roundId: state.roundId });
   }
 
   const startButton = $('start-round-btn');
@@ -915,11 +918,6 @@ function boot() {
   if (booted) return;
   booted = true;
 
-  const supabaseReady = isConnected();
-  if (!supabaseReady) {
-    setStatus('Supabase 연결을 사용할 수 없습니다. CDN 로딩 상태를 확인하세요.', 'error');
-  }
-
   bindStartEvents();
   bindTeacherRoundControls();
   $('submit-ticket-btn')?.addEventListener('click', () => submitStudentTicket(false));
@@ -930,9 +928,8 @@ function boot() {
     state.pin = room;
     setStudentRoomFields(room);
     showScreen('student-screen');
-    if (supabaseReady) {
-      setStatus('이름을 입력하고 참여하세요.');
-    }
+    setStatus('이름을 입력하고 참여하세요.');
+
     return;
   }
 
