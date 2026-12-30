@@ -11,7 +11,6 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
     <!-- Cloudflare TeacherAuth -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <style>
         :root {
@@ -1958,11 +1957,8 @@
 
     <!-- Main Module Script -->
     <script type="module">
-        import { ClassroomNetwork } from './js/network.js?v=teacher1';
+        import { ClassroomNetwork } from './js/network.js?v=classroom1';
 
-        // Supabase Project Creds
-        const SUPABASE_URL = "https://vdyvpsteofvhbvvrilxe.supabase.co";
-        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZkeXZwc3Rlb2Z2aGJ2dnJpbHhlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1MzQ4ODMsImV4cCI6MjA5NTExMDg4M30.9kYsTmJGigMpanoj0CWFdHOZkDTUXqZo8neNuBxXIYU";
 
         const FIXED_SESSION_PIN = '492815';
 
@@ -2886,13 +2882,6 @@
             }
         }
 
-        function syncStudentFromCurrentPresence() {
-            if (!classroomNetwork?.channel) return;
-            const state = classroomNetwork.channel.presenceState();
-            const users = Object.values(state).flat();
-            syncStudentFromTeacherPresence(users.find(user => user.role === 'teacher') || null);
-        }
-
         // --- Student Join Action ---
         async function joinAsStudent() {
             const pin = FIXED_SESSION_PIN;
@@ -2907,7 +2896,8 @@
             }
 
             showToast("실험실 세션 연결 시도 중...");
-            classroomNetwork = new ClassroomNetwork(SUPABASE_URL, SUPABASE_ANON_KEY);
+            classroomNetwork?.disconnect();
+            classroomNetwork = new ClassroomNetwork('pupil');
             const success = await classroomNetwork.joinSession(pin, nickname, 'student');
 
             if (success) {
@@ -2966,22 +2956,26 @@
                     location.reload();
                 });
                 classroomNetwork.on('onTeacherStateSync', syncStudentFromTeacherPresence);
-                setTimeout(syncStudentFromCurrentPresence, 0);
             } else {
-                alert("가상실험 접속에 실패했습니다. PIN 번호를 확인해 주세요.");
+                alert(classroomNetwork.error);
             }
         }
 
         // --- Teacher Mode dashboard activation ---
         async function initTeacherMode() {
-            classroomNetwork = new ClassroomNetwork(SUPABASE_URL, SUPABASE_ANON_KEY);
-            if (!classroomNetwork.isConnected()) return;
+            classroomNetwork?.disconnect();
+            classroomNetwork = new ClassroomNetwork('pupil');
+
 
             const session = await TeacherAuth.session();
             const loginBlock = document.getElementById('teacher-login-block');
             const dashboardBlock = document.getElementById('teacher-dashboard-block');
 
             if (session) {
+                if (!await classroomNetwork.joinSession(FIXED_SESSION_PIN, 'Teacher', 'teacher')) {
+                    alert(classroomNetwork.error);
+                    return;
+                }
                 const email = session.user.email;
                 loginBlock.style.display = 'none';
                 dashboardBlock.style.display = 'block';
@@ -2997,7 +2991,6 @@
                 sessionPin = pin;
 
                 // Join multiplayer channel
-                await classroomNetwork.joinSession(pin, 'Teacher', 'teacher');
                 showToast(`실험실 PIN [${pin}] 로드 완료!`);
 
                 // Synchronize studentspresence sync
@@ -3576,17 +3569,6 @@
             }
         });
 
-        document.addEventListener('visibilitychange', () => {
-            if (!document.hidden && classroomNetwork && isMultiplayer) {
-                console.log("[Debug] Page became visible. Checking channel status...");
-                if (!classroomNetwork.channel || classroomNetwork.channel.state !== 'joined') {
-                    console.warn("[Debug] Channel is not joined (State: " + (classroomNetwork.channel ? classroomNetwork.channel.state : "null") + "). Reconnecting channel...");
-                    classroomNetwork.reconnect();
-                } else {
-                    console.log("[Debug] Channel is healthy. State: joined");
-                }
-            }
-        });
 
     </script>
 </body>

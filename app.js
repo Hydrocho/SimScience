@@ -5,7 +5,7 @@ import { START_Z, BRAKE_Z, WHEEL_RADIUS } from './js/constants.js';
 import { getDeceleration, getStopTime, getBrakingPositionZ, getBrakingSpeed } from './js/physics.js';
 import { initScene, handleWindowResize, rebuildEnvironment } from './js/graphics.js';
 import { getLaneX, createPickupTruck, updateCargoBoxes, setBrakeLightsActive, setupTeacherInstancedTrucks, updateInstancedTrucks } from './js/trucks.js';
-import { supabaseClient, isConnected, deleteSession, insertSession, updateSessionSettings, updateSessionStatus, insertResult, fetchSession } from './js/supabase.js?v=teacher1';
+import { ClassroomNetwork } from './js/network.js?v=classroom1';
 import {
   safeSetDisabled,
   safeSetText,
@@ -58,7 +58,7 @@ function init() {
   State.renderer.setAnimationLoop(update);
 
   TeacherAuth.session().then(session => {
-    if (session && isConnected()) {
+    if (session) {
       if (typeof carSwitchTab === 'function') carSwitchTab('teacher');
       selectRole('teacher');
     }
@@ -477,10 +477,6 @@ async function selectRole(role) {
   State.userRole = role;
 
   if (role === 'teacher') {
-    if (!isConnected()) {
-      alert("수파베이스가 연결되지 않았습니다.");
-      return;
-    }
 
     try {
       const session = await TeacherAuth.login();
@@ -517,100 +513,21 @@ async function selectRole(role) {
 }
 
 async function initTeacherSession() {
-  if (!isConnected()) {
-    alert("수파베이스가 연결되지 않았습니다.");
-    return;
+  if (realtimeChannel?.role === 'teacher') return;
+  realtimeChannel?.disconnect();
+  realtimeChannel = new ClassroomNetwork('car');
+  if (!await realtimeChannel.joinSession(State.sessionPin, 'Teacher', 'teacher')) {
+    throw new Error(realtimeChannel.error);
   }
-
-  try {
-    // 1. 해당 PIN의 기존 세션이 있는지 먼저 조회 (SELECT는 anon 허용)
-    const existingSession = await fetchSession(State.sessionPin);
-
-    if (existingSession) {
-      // 2-A. 세션이 이미 존재하면 DELETE 권한 부족을 고려하여 지우지 않고 바로 LOBBY 상태로 업데이트(리셋)
-      await updateSessionSettings(State.sessionPin, State.targetDistance, State.controlMode);
-      await updateSessionStatus(State.sessionPin, 'LOBBY');
-    } else {
-      // 2-B. 세션이 존재하지 않을 때만 최초 1회 신규 등록 (INSERT)
-      const { error } = await insertSession(State.sessionPin, State.targetDistance, State.controlMode);
-      if (error) {
-        console.warn("기본 PIN 신규 등록 실패:", error);
-      }
-    }
-
-    safeSetText('teacher-pin-value', State.sessionPin);
-    safeSetText('large-lobby-pin-value', State.sessionPin);
-    setupTeacherRealtime();
-    setControlMode('BOTH');
-
-  } catch (err) {
-    console.error("세션 등록 오류:", err);
-  }
-}
-
-function setupTeacherRealtime() {
-  realtimeChannel = supabaseClient.channel(`room_${State.sessionPin}`, {
-    config: { presence: { key: State.sessionPin } }
-  });
-
+  safeSetText('teacher-pin-value', State.sessionPin);
+  safeSetText('large-lobby-pin-value', State.sessionPin);
+  setControlMode('BOTH');
   realtimeChannel
-    .on('presence', { event: 'sync' }, () => {
-      const state = realtimeChannel.presenceState();
-      const allStudents = [];
-      Object.keys(state).forEach(key => {
-        state[key].forEach(p => {
-          if (p.role === 'student') {
-            allStudents.push({ id: p.id, nickname: p.nickname });
-          }
-        });
-      });
-
-      // 1. 기존 학생들의 ID 목록 구축
-      const existingStudentIds = new Set((State.students || []).map(s => s.id));
-
-      const finalStudents = [];
-      const usedNicknames = new Set();
-      const toKick = [];
-
-      // 2. 이미 로비에 접속해있던 기존 학생들에게 닉네임 우선권을 부여하여 먼저 매핑
-      allStudents.forEach(p => {
-        if (existingStudentIds.has(p.id)) {
-          if (usedNicknames.has(p.nickname)) {
-            toKick.push(p);
-          } else {
-            usedNicknames.add(p.nickname);
-            finalStudents.push(p);
-          }
-        }
-      });
-
-      // 3. 새로 들어오는 학생들의 닉네임을 검사
-      allStudents.forEach(p => {
-        if (!existingStudentIds.has(p.id)) {
-          if (usedNicknames.has(p.nickname)) {
-            toKick.push(p);
-          } else {
-            usedNicknames.add(p.nickname);
-            finalStudents.push(p);
-          }
-        }
-      });
-
-      // 4. 중복 학생들에게 강제 퇴장 브로드캐스트 전송
-      toKick.forEach(p => {
-        console.warn(`중복 닉네임 감지: ${p.nickname} (ID: ${p.id}) 강제 퇴장 처리`);
-        realtimeChannel.send({
-          type: 'broadcast',
-          event: 'kick-student',
-          payload: { targetId: p.id, reason: 'duplicate_nickname' }
-        });
-      });
-
-      // 5. 최종 학생 정보 상태 업데이트 및 UI 갱신
-      State.students = finalStudents;
+    .on('onStudentSync', students => {
+      State.students = students;
       updateStudentLobbyUI();
     })
-    .on('broadcast', { event: 'student-ready' }, ({ payload }) => {
+    .on('student-ready', payload => {
       State.studentReadyStates[payload.studentId] = {
         mass: payload.mass,
         speed: payload.speed,
@@ -630,14 +547,7 @@ function setupTeacherRealtime() {
         updateTeacherReadyStatus();
       }
     })
-    .on('broadcast', { event: 'student-result' }, ({ payload }) => {
-      addStudentResult(payload);
-    })
-    .subscribe(async (status) => {
-      if (status === 'SUBSCRIBED') {
-        await realtimeChannel.track({ role: 'teacher', id: 'teacher' });
-      }
-    });
+    .on('student-result', addStudentResult);
 }
 
 function updateTeacherTargetDist(val) {
@@ -753,15 +663,8 @@ async function lockSessionSettings() {
     fixedSpeed: 40
   };
 
-  if (isConnected() && realtimeChannel) {
-    await updateSessionSettings(State.sessionPin, State.targetDistance, State.controlMode);
-    await updateSessionStatus(State.sessionPin, 'READY');
-
-    realtimeChannel.send({
-      type: 'broadcast',
-      event: 'lock-settings',
-      payload
-    });
+  if (realtimeChannel) {
+    realtimeChannel.send('lock-settings', payload);
   }
 
   updateTeacherReadyStatus();
@@ -782,13 +685,8 @@ async function unlockSessionSettings() {
   });
   updateStudentLobbyUI();
 
-  if (isConnected() && realtimeChannel) {
-    await updateSessionStatus(State.sessionPin, 'LOBBY');
-
-    realtimeChannel.send({
-      type: 'broadcast',
-      event: 'unlock-settings'
-    });
+  if (realtimeChannel) {
+    realtimeChannel.send('unlock-settings');
   }
 }
 
@@ -802,12 +700,8 @@ function kickStudent(studentId, nickname) {
   updateStudentLobbyUI();
 
   // 해당 학생에게 퇴장 신호 브로드캐스트
-  if (isConnected() && realtimeChannel) {
-    realtimeChannel.send({
-      type: 'broadcast',
-      event: 'kick-student',
-      payload: { targetId: studentId }
-    });
+  if (realtimeChannel) {
+    realtimeChannel.sendKickStudent(studentId);
   }
 }
 
@@ -840,11 +734,8 @@ async function triggerLaunchAll() {
 
     updateTeacherCollectionStatus();
 
-    if (isConnected() && realtimeChannel) {
-      realtimeChannel.send({
-        type: 'broadcast',
-        event: 'request-slider-values'
-      });
+    if (realtimeChannel) {
+      realtimeChannel.send('request-slider-values');
     }
 
     State.collectionTimeout = setTimeout(() => {
@@ -881,13 +772,8 @@ async function proceedActualLaunch() {
 
   State.studentResults = [];
 
-  if (isConnected() && realtimeChannel) {
-    await updateSessionStatus(State.sessionPin, 'PLAYING');
-
-    realtimeChannel.send({
-      type: 'broadcast',
-      event: 'launch'
-    });
+  if (realtimeChannel) {
+    realtimeChannel.send('launch');
   }
 }
 
@@ -912,10 +798,6 @@ function joinSession() {
     return;
   }
 
-  if (!isConnected()) {
-    alert("수파베이스가 연결되지 않았습니다.");
-    return;
-  }
 
   // 접속 시도 중 버튼 비활성화
   if (joinBtn) {
@@ -927,94 +809,35 @@ function joinSession() {
 }
 
 
-function setupStudentRealtime() {
-  realtimeChannel = supabaseClient.channel(`room_${State.sessionPin}`);
-
-  realtimeChannel
-    .on('broadcast', { event: 'lock-settings' }, ({ payload }) => {
-      onTeacherLockSettings(payload);
-    })
-    .on('broadcast', { event: 'unlock-settings' }, () => {
-      showStudentLobbyWait();
-    })
-    .on('broadcast', { event: 'launch' }, () => {
-      onLaunchTriggered();
-    })
-    .on('broadcast', { event: 'request-slider-values' }, () => {
-      respondWithCurrentValues();
-    })
-    .on('broadcast', { event: 'next-round' }, () => {
-      onNextRoundTriggered();
-    })
-    .on('broadcast', { event: 'kick-student' }, ({ payload }) => {
-      if (payload.targetId === State.myStudentId) {
-        if (payload.reason === 'duplicate_nickname') {
-          if (realtimeChannel) {
-            realtimeChannel.untrack();
-            supabaseClient.removeChannel(realtimeChannel);
-            realtimeChannel = null;
-          }
-          safeSetStyleDisplay('student-wait-message', 'none');
-          safeSetStyleDisplay('student-dashboard', 'none');
-          safeSetStyleDisplay('student-result-modal', 'none');
-          safeSetStyleDisplay('student-login-overlay', 'flex');
-          showNicknameDuplicateError(State.myNickname);
-        } else {
-          onKicked();
-        }
-      }
-    })
-    .on('broadcast', { event: 'update-rankings' }, ({ payload }) => {
-      onRankingsUpdated(payload);
-    })
-    .subscribe(async (status) => {
-      if (status === 'SUBSCRIBED') {
-        // --- 중복 닉네임 체크 ---
-        const currentPresence = realtimeChannel.presenceState();
-        let isDuplicate = false;
-        Object.values(currentPresence).forEach(presences => {
-          presences.forEach(p => {
-            if (p.role === 'student' && p.nickname === State.myNickname) {
-              isDuplicate = true;
-            }
-          });
-        });
-
-        if (isDuplicate) {
-          // 채널 정리 후 로비 학생 탭으로 복귀
-          await realtimeChannel.untrack();
-          supabaseClient.removeChannel(realtimeChannel);
-          realtimeChannel = null;
-          showNicknameDuplicateError(State.myNickname);
-          // 로비로 복귀
-          safeSetStyleDisplay('main-ui', 'none');
-          safeSetStyleDisplay('lobby-overlay', 'flex');
-          if (typeof carSwitchTab === 'function') carSwitchTab('student');
-          return;
-        }
-        // --- 중복 없음: 정상 접속 ---
-        State.myStudentId = 'student_' + Math.random().toString(36).substring(2, 9);
-
-        await realtimeChannel.track({
-          role: 'student',
-          id: State.myStudentId,
-          nickname: State.myNickname
-        });
-
-        // 접속 성공: 로비 숨기고 게임 화면으로 전환
-        safeSetStyleDisplay('lobby-overlay', 'none');
-        safeSetStyleDisplay('student-login-overlay', 'none');
-        safeSetStyleDisplay('main-ui', 'grid');
-        safeSetStyleDisplay('teacher-panel', 'none');
-        safeSetStyleDisplay('student-panel', 'flex');
-        showStudentLobbyWait();
-      } else if (status === 'CHANNEL_ERROR') {
-        // 연결 오류: 버튼 복구
-        const joinBtn = document.getElementById('btn-student-join');
-        if (joinBtn) { joinBtn.disabled = false; joinBtn.textContent = '참가하기'; }
-        alert("서버 연결 오류가 발생했습니다.");
-      }
-    });
+async function setupStudentRealtime() {
+  realtimeChannel?.disconnect();
+  const room = realtimeChannel = new ClassroomNetwork('car');
+  room.on('lock-settings', onTeacherLockSettings)
+    .on('unlock-settings', showStudentLobbyWait)
+    .on('launch', onLaunchTriggered)
+    .on('request-slider-values', respondWithCurrentValues)
+    .on('next-round', onNextRoundTriggered)
+    .on('onKick', onKicked)
+    .on('update-rankings', onRankingsUpdated);
+  if (!await room.joinSession(State.sessionPin, State.myNickname, 'student')) {
+    if (room !== realtimeChannel) return;
+    realtimeChannel = null;
+    const button = document.getElementById('btn-student-join');
+    if (button) { button.disabled = false; button.textContent = '참가하기'; }
+    if (room.error?.startsWith('이미 사용')) showNicknameDuplicateError(State.myNickname);
+    else alert(room.error);
+    return;
+  }
+  State.userRole = 'student';
+  State.isMultiplayer = true;
+  State.myStudentId = room.id;
+  safeSetStyleDisplay('lobby-overlay', 'none');
+  safeSetStyleDisplay('student-login-overlay', 'none');
+  safeSetStyleDisplay('main-ui', 'grid');
+  safeSetStyleDisplay('teacher-panel', 'none');
+  safeSetStyleDisplay('student-panel', 'flex');
+  if (room.lock) onTeacherLockSettings(room.lock);
+  else showStudentLobbyWait();
 }
 
 function showStudentLobbyWait() {
@@ -1054,8 +877,7 @@ function showNicknameDuplicateError(nickname) {
 function onKicked() {
   // 채널 언트랙 및 연결 해제
   if (realtimeChannel) {
-    realtimeChannel.untrack();
-    supabaseClient.removeChannel(realtimeChannel);
+    realtimeChannel.disconnect();
     realtimeChannel = null;
   }
   // 현재 표시 중인 모든 학생 UI 숨기기
@@ -1200,7 +1022,7 @@ async function handleAddTeacher() {
 }
 
 async function handleTeacherLogout() {
-  if (isConnected() && confirm("로그아웃 하시겠습니까?")) {
+  if (confirm("로그아웃 하시겠습니까?")) {
     try {
       console.log("[Debug] 교사 로그아웃 요청...");
       await TeacherAuth.logout();
@@ -1347,12 +1169,8 @@ function toggleStudentReady() {
     isReady: isReadyNow
   };
 
-  if (isConnected() && realtimeChannel) {
-    realtimeChannel.send({
-      type: 'broadcast',
-      event: 'student-ready',
-      payload
-    });
+  if (realtimeChannel) {
+    realtimeChannel.send('student-ready', payload);
   } else {
     State.studentReadyStates[State.myStudentId] = payload;
     updateTeacherReadyStatus();
@@ -1366,12 +1184,8 @@ function respondWithCurrentValues() {
     speed: State.initialSpeedKmh,
     isReady: true
   };
-  if (isConnected() && realtimeChannel) {
-    realtimeChannel.send({
-      type: 'broadcast',
-      event: 'student-ready',
-      payload
-    });
+  if (realtimeChannel) {
+    realtimeChannel.send('student-ready', payload);
   } else {
     State.studentReadyStates[State.myStudentId] = payload;
     updateTeacherReadyStatus();
@@ -1402,35 +1216,13 @@ function reportStudentResult(actual, offset) {
     offsetDistance: offset
   };
 
-  if (isConnected() && realtimeChannel) {
-    realtimeChannel.send({
-      type: 'broadcast',
-      event: 'student-result',
-      payload
-    });
-
-    recordResultToDB(payload);
+  if (realtimeChannel) {
+    realtimeChannel.send('student-result', payload);
   } else {
     addStudentResult(payload);
   }
 
   showStudentResultDetail(actual, offset);
-}
-
-async function recordResultToDB(payload) {
-  try {
-    await insertResult({
-      session_pin: State.sessionPin,
-      student_id: State.myStudentId,
-      nickname: State.myNickname,
-      selected_mass: payload.mass,
-      selected_speed: payload.speed,
-      actual_distance: payload.actualDistance,
-      offset_distance: payload.offsetDistance
-    });
-  } catch (err) {
-    console.warn("DB 저장 에러:", err);
-  }
 }
 
 function onRankingsUpdated(payload) {
@@ -1621,7 +1413,7 @@ function addStudentResult(res) {
 }
 
 function broadcastRankings() {
-  if (!isConnected() || !realtimeChannel) return;
+  if (!realtimeChannel) return;
 
   const ranks = {};
   let currentRank = 1;
@@ -1637,15 +1429,11 @@ function broadcastRankings() {
     prevOffset = currentOffset;
   });
 
-  realtimeChannel.send({
-    type: 'broadcast',
-    event: 'update-rankings',
-    payload: {
+  realtimeChannel.send('update-rankings', {
       ranks: ranks,
       totalResults: State.studentResults.length,
       totalActive: State.activeStudents.length
-    }
-  });
+    });
 }
 
 async function resetForNextRound() {
@@ -1666,13 +1454,8 @@ async function resetForNextRound() {
 
   State.simulationState = 'idle';
 
-  if (isConnected() && realtimeChannel) {
-    await updateSessionStatus(State.sessionPin, 'LOBBY');
-
-    realtimeChannel.send({
-      type: 'broadcast',
-      event: 'next-round'
-    });
+  if (realtimeChannel) {
+    realtimeChannel.send('next-round');
   }
 }
 
@@ -1800,6 +1583,8 @@ function startCarSoloMode() {
     return;
   }
 
+  realtimeChannel?.disconnect();
+  realtimeChannel = null;
   State.userRole = 'student';
   State.myNickname = nickname;
   State.isMultiplayer = false;

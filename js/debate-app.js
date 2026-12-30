@@ -1,23 +1,16 @@
-import { isConnected, supabaseClient } from './supabase.js?v=teacher1';
-import { ClassroomNetwork } from './network.js?v=teacher1';
+import { ClassroomNetwork } from './network.js?v=classroom1';
 import {
   DEBATE_MAX_MESSAGE_LENGTH,
-  buildDebatePrompt,
   isValidDebateMessage,
   normalizeChatHistory,
   sanitizeDebateMessage,
 } from './debate-core.mjs';
 
-void buildDebatePrompt;
-
-const SUPABASE_URL = 'https://vdyvpsteofvhbvvrilxe.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZkeXZwc3Rlb2Z2aGJ2dnJpbHhlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1MzQ4ODMsImV4cCI6MjA5NTExMDg4M30.9kYsTmJGigMpanoj0CWFdHOZkDTUXqZo8neNuBxXIYU';
 const SHOW_STUDENT_DEBUG = false;
 
 const state = {
   mode: 'start',
   pin: '',
-  roomId: '',
   teacherEmail: '',
   chatOpen: false,
   network: null,
@@ -26,7 +19,6 @@ const state = {
   debugMessages: [],
   selectedMonitorStudentId: '',
   sending: false,
-  roomStateSyncIntervalId: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -63,10 +55,6 @@ function buildStudentUrl(pin) {
 }
 
 async function ensureTeacherSession() {
-  if (!supabaseClient) {
-    throw new Error('Supabase 연결을 사용할 수 없습니다.');
-  }
-
   const session = await TeacherAuth.login();
   if (!session) return null;
   const email = session.user.email;
@@ -74,25 +62,6 @@ async function ensureTeacherSession() {
   const emailEl = $('teacher-email');
   if (emailEl) emailEl.textContent = `로그인 계정: ${email}`;
   return email;
-}
-
-async function invokeDebateFunction(body) {
-  if (!supabaseClient) throw new Error('Supabase 연결을 사용할 수 없습니다.');
-  const teacherAction = ['create_room', 'set_room_open'].includes(body.action);
-  const headers = teacherAction ? TeacherAuth.teacherHeaders() : {};
-  const { data, error } = await supabaseClient.functions.invoke('gemini-debate', { body, headers });
-  if (error) {
-    let detail = error.message || 'Edge Function 호출에 실패했습니다.';
-    try {
-      const payload = await error.context?.clone?.().json?.();
-      if (payload?.error) detail = payload.error;
-    } catch (parseError) {
-      console.warn('[Debate] Failed to parse function error response:', parseError);
-    }
-    throw new Error(detail);
-  }
-  if (data?.error) throw new Error(data.error);
-  return data;
 }
 
 function bindStartEvents() {
@@ -124,16 +93,15 @@ async function createTeacherRoom() {
   try {
     setStatus('교사 계정을 확인하고 있습니다.');
     const teacherEmail = await ensureTeacherSession();
-    if (!teacherEmail) return;
+    if (!teacherEmail) { startButton.disabled = false; return; }
 
     const pin = generatePin();
-    const created = await invokeDebateFunction({ action: 'create_room', pin });
     state.mode = 'teacher';
-    state.pin = created.pin || pin;
-    state.roomId = created.roomId || '';
+    state.pin = pin;
     state.chatOpen = false;
     state.messages = [];
-    state.network = new ClassroomNetwork(SUPABASE_URL, SUPABASE_ANON_KEY);
+    state.network?.disconnect();
+    state.network = new ClassroomNetwork('debate');
 
     state.network.on('onStudentSync', (students) => {
       state.students = students.filter((student) => student.game === 'debate' || !student.game);
@@ -144,11 +112,8 @@ async function createTeacherRoom() {
       addTeacherMonitorMessage(payload);
     });
 
-    const joined = await state.network.joinSession(state.pin, 'Teacher', 'teacher', {
-      game: 'debate',
-      chatOpen: false,
-    });
-    if (!joined) throw new Error('토론방 실시간 채널에 연결하지 못했습니다.');
+    const joined = await state.network.joinSession(state.pin, 'Teacher', 'teacher');
+    if (!joined) throw new Error(state.network.error);
 
     showScreen('teacher-screen');
     renderTeacherRoom();
@@ -168,10 +133,10 @@ async function setTeacherChatOpen(isOpen) {
   if (closeButton) closeButton.disabled = true;
 
   try {
-    await invokeDebateFunction({ action: 'set_room_open', pin: state.pin, isOpen });
+    if (!state.network.updatePresenceState({ game:'debate', chatOpen:isOpen })) {
+      throw new Error('수업 연결을 확인하세요.');
+    }
     state.chatOpen = isOpen;
-    state.network.broadcastSettings({ game: 'debate', chatOpen: isOpen });
-    await state.network.updatePresenceState({ game: 'debate', chatOpen: isOpen });
     renderTeacherRoom();
     setStatus(isOpen ? '학생 대화창을 열었습니다.' : '학생 대화창을 닫았습니다.', 'success');
   } catch (error) {
@@ -205,10 +170,6 @@ async function joinStudentRoom(event) {
     setStatus('이름을 입력하세요.', 'error');
     return;
   }
-  if (!isConnected()) {
-    setStatus('Supabase 연결을 사용할 수 없습니다.', 'error');
-    return;
-  }
 
   const submitButton = form.querySelector('button[type="submit"]');
   const fields = form.querySelectorAll('input, button');
@@ -219,14 +180,9 @@ async function joinStudentRoom(event) {
     state.mode = 'student';
     state.pin = room;
     state.messages = [];
-    state.network = new ClassroomNetwork(SUPABASE_URL, SUPABASE_ANON_KEY);
+    state.network?.disconnect();
+    state.network = new ClassroomNetwork('debate');
 
-    state.network.on('onReceiveSettings', (payload) => {
-      if (payload?.game !== 'debate') return;
-      state.chatOpen = Boolean(payload.chatOpen);
-      addStudentDebug(`broadcast 수신: 대화창 ${state.chatOpen ? '열림' : '닫힘'}`);
-      renderStudentChatState();
-    });
     state.network.on('onTeacherStateSync', (teacher) => {
       if (!teacher || teacher.game !== 'debate') return;
       state.chatOpen = Boolean(teacher.chatOpen);
@@ -235,20 +191,16 @@ async function joinStudentRoom(event) {
     });
 
     setStudentRoomFields(room);
-    showScreen('student-screen');
     setStatus('토론방에 접속하는 중입니다.');
 
-    const joined = await state.network.joinSession(room, nickname, 'student', {
-      game: 'debate',
-    });
-    if (!joined) throw new Error('방 접속에 실패했습니다. 방 코드를 확인하세요.');
+    const joined = await state.network.joinSession(room, nickname, 'student');
+    if (!joined) throw new Error(state.network.error);
 
+    showScreen('student-screen');
     const joinPanel = $('student-join-panel');
     if (joinPanel) joinPanel.hidden = true;
     const chatPanel = $('student-chat-panel');
     if (chatPanel) chatPanel.hidden = false;
-    await syncRoomOpenFromServer('입장 직후 확인');
-    startRoomStateSync();
     renderChatLog();
     renderStudentChatState();
     setStatus(
@@ -269,8 +221,6 @@ async function sendStudentMessage() {
   if (state.sending || !state.network) return;
   const input = $('student-message');
   const rawMessage = input?.value || '';
-
-  await syncRoomOpenFromServer('전송 직전 확인');
 
   if (!state.chatOpen) {
     setStatus('교사가 대화창을 열어야 메시지를 보낼 수 있습니다.', 'error');
@@ -296,14 +246,7 @@ async function sendStudentMessage() {
   setStatus('AI가 응답을 준비하고 있습니다.');
 
   try {
-    const response = await invokeDebateFunction({
-      action: 'ask',
-      pin: state.pin,
-      studentId: state.network.id,
-      nickname: state.network.nickname,
-      message,
-      history: normalizeChatHistory(state.messages),
-    });
+    const response = await state.network.ask(message, normalizeChatHistory(state.messages.slice(0,-1)));
     const aiMessage = {
       role: 'ai',
       nickname: 'AI',
@@ -311,17 +254,10 @@ async function sendStudentMessage() {
       createdAt: Date.now(),
     };
     state.messages.push(aiMessage);
-    state.network.sendResult(0, {
-      game: 'debate',
-      eventType: 'exchange',
-      studentMessage: localStudentMessage.content,
-      aiMessage: aiMessage.content,
-      createdAt: Date.now(),
-    });
     renderChatLog();
     setStatus('AI 응답이 도착했습니다.', 'success');
   } catch (error) {
-    console.error('[Debate] Gemini request failed:', error);
+    console.error('[Debate] Workers AI request failed:', error);
     setStatus(error.message || 'AI 응답을 받을 수 없습니다.', 'error');
   } finally {
     state.sending = false;
@@ -482,39 +418,6 @@ function renderQrCode(studentUrl) {
   }
 }
 
-async function syncRoomOpenFromServer(reason = '상태 확인') {
-  if (!supabaseClient || state.mode !== 'student' || !state.pin) return;
-
-  try {
-    const data = await invokeDebateFunction({
-      action: 'get_room_state',
-      pin: state.pin,
-    });
-    const nextChatOpen = Boolean(data.isOpen);
-    const changed = state.chatOpen !== nextChatOpen;
-    state.chatOpen = nextChatOpen;
-    addStudentDebug(`${reason}: 서버 상태 ${state.chatOpen ? '열림' : '닫힘'}${changed ? '으로 변경' : ''}`);
-    renderStudentChatState();
-  } catch (error) {
-    console.error('[Debate] Room state sync failed:', error);
-    addStudentDebug(`${reason}: 서버 상태 확인 실패 - ${error.message || '알 수 없는 오류'}`);
-    renderStudentChatState();
-  }
-}
-
-function startRoomStateSync() {
-  stopRoomStateSync();
-  state.roomStateSyncIntervalId = window.setInterval(() => {
-    syncRoomOpenFromServer('2초 주기 확인');
-  }, 2000);
-}
-
-function stopRoomStateSync() {
-  if (!state.roomStateSyncIntervalId) return;
-  window.clearInterval(state.roomStateSyncIntervalId);
-  state.roomStateSyncIntervalId = null;
-}
-
 function renderStudentChatState() {
   const stateEl = $('student-room-state');
   if (stateEl) {
@@ -580,9 +483,6 @@ function escapeHtml(value) {
 }
 
 function boot() {
-  if (!isConnected()) {
-    setStatus('Supabase 연결을 사용할 수 없습니다. CDN 로딩 상태를 확인하세요.', 'error');
-  }
 
   bindStartEvents();
   bindTeacherEvents();

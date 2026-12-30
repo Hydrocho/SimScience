@@ -77,7 +77,7 @@ body {
 
 ## 3. 공통 멀티플레이어 모듈 (`js/network.js`) 활용 가이드
 
-새로운 콘텐츠에 학생-교사 간 실시간 설정 제어 및 랭킹 시스템을 넣으려면 `ClassroomNetwork`를 활용하십시오. 이 모듈은 데이터베이스 테이블 스키마 추가 없이 **인메모리 브로드캐스트**로만 작동하므로 매우 가볍고 빠릅니다.
+새로운 콘텐츠에 학생-교사 간 실시간 설정 제어 및 랭킹 시스템을 넣으려면 `ClassroomNetwork`를 활용하십시오. Cloudflare Worker `classplay-classroom`이 활동과 방 번호별로 Durable Object를 생성합니다. `TeacherAuth` 세션으로 교사를 확인하며 학생은 닉네임으로 참여합니다. 자동차 결과와 토론 대화는 방의 SQLite에 저장됩니다. 다른 활동을 추가할 때는 서버의 활동별 방 번호와 이벤트 검증도 함께 설정하세요.
 
 ### A. 모듈 임포트 및 초기화
 HTML 맨 아래의 자바스크립트를 모듈 타입(`<script type="module">`)으로 설정하고 초기화합니다.
@@ -85,9 +85,7 @@ HTML 맨 아래의 자바스크립트를 모듈 타입(`<script type="module">`)
 ```javascript
 import { ClassroomNetwork } from './js/network.js';
 
-const SUPABASE_URL = "https://vdyvpsteofvhbvvrilxe.supabase.co";
-const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...";
-const network = new ClassroomNetwork(SUPABASE_URL, SUPABASE_ANON_KEY);
+const network = new ClassroomNetwork('eye'); // ear, focus, pupil, car, debate
 ```
 
 ### B. 학생 참가 (Student Flow)

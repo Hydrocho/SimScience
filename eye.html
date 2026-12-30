@@ -9,7 +9,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Outfit:wght@400;600;800;900&display=swap" rel="stylesheet">
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     
     <style>
         :root {
@@ -2011,10 +2010,8 @@
         }
     </script>
     <script type="module">
-        import { ClassroomNetwork } from './js/network.js?v=teacher1';
+        import { ClassroomNetwork } from './js/network.js?v=classroom1';
 
-        const SUPABASE_URL = "https://vdyvpsteofvhbvvrilxe.supabase.co";
-        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZkeXZwc3Rlb2Z2aGJ2dnJpbHhlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1MzQ4ODMsImV4cCI6MjA5NTExMDg4M30.9kYsTmJGigMpanoj0CWFdHOZkDTUXqZo8neNuBxXIYU";
         const QUIZ_SESSION_PIN = '584731';
         const QUESTION_SECONDS = 15;
         const applyMaskBadgeBounds = window.applyEyeMaskBadgeBounds;
@@ -2346,10 +2343,11 @@
                 alert('닉네임을 2자 이상 입력해 주세요.');
                 return;
             }
-            quizNetwork = new ClassroomNetwork(SUPABASE_URL, SUPABASE_ANON_KEY);
+            quizNetwork?.disconnect();
+            quizNetwork = new ClassroomNetwork('eye');
             const joined = await quizNetwork.joinSession(QUIZ_SESSION_PIN, nickname, 'student');
             if (!joined) {
-                alert('수업 세션 접속에 실패했습니다.');
+                alert(quizNetwork.error);
                 return;
             }
             quizMode = 'student';
@@ -2511,11 +2509,15 @@
 
         async function initQuizTeacherMode() {
             if (quizNetwork?.role === 'teacher') return;
-            quizNetwork = new ClassroomNetwork(SUPABASE_URL, SUPABASE_ANON_KEY);
+            quizNetwork?.disconnect();
+            quizNetwork = new ClassroomNetwork('eye');
             if (!await TeacherAuth.session()) return;
+            if (!await quizNetwork.joinSession(QUIZ_SESSION_PIN, 'Teacher', 'teacher')) {
+                alert(quizNetwork.error);
+                return;
+            }
             document.getElementById('quiz-teacher-login-block').style.display = 'none';
             document.getElementById('quiz-teacher-entry-block').style.display = 'block';
-            await quizNetwork.joinSession(QUIZ_SESSION_PIN, 'Teacher', 'teacher');
             bindQuizTeacherEvents();
         }
 
@@ -2544,7 +2546,7 @@
             renderTeacherStudentListUI();
 
             // Send kick command via broadcast
-            if (quizNetwork && quizNetwork.channel) {
+            if (quizNetwork?.role) {
                 quizNetwork.sendKickStudent(studentId);
             }
         }
@@ -2979,17 +2981,6 @@
             }
         });
 
-        document.addEventListener('visibilitychange', () => {
-            if (!document.hidden && quizNetwork && quizMode !== 'single') {
-                console.log("[Debug] Page became visible. Checking channel status...");
-                if (!quizNetwork.channel || quizNetwork.channel.state !== 'joined') {
-                    console.warn("[Debug] Channel is not joined (State: " + (quizNetwork.channel ? quizNetwork.channel.state : "null") + "). Reconnecting channel...");
-                    quizNetwork.reconnect();
-                } else {
-                    console.log("[Debug] Channel is healthy. State: joined");
-                }
-            }
-        });
 
         switchQuizMode(new URLSearchParams(window.location.search).get('tab') === 'teacher' ? 'teacher' : 'single');
     </script>

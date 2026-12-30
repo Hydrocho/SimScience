@@ -19,7 +19,6 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/BokehShader.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/BokehPass.js"></script>
     <!-- Cloudflare TeacherAuth -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <style>
         :root {
@@ -1862,11 +1861,8 @@
 
     <!-- Main Module Script -->
     <script type="module">
-        import { ClassroomNetwork } from './js/network.js?v=teacher1';
+        import { ClassroomNetwork } from './js/network.js?v=classroom1';
 
-        // Supabase Project Creds
-        const SUPABASE_URL = "https://vdyvpsteofvhbvvrilxe.supabase.co";
-        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZkeXZwc3Rlb2Z2aGJ2dnJpbHhlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1MzQ4ODMsImV4cCI6MjA5NTExMDg4M30.9kYsTmJGigMpanoj0CWFdHOZkDTUXqZo8neNuBxXIYU";
 
         const FIXED_SESSION_PIN = '672328';
 
@@ -3045,13 +3041,6 @@
             }
         }
 
-        function syncStudentFromCurrentPresence() {
-            if (!classroomNetwork?.channel) return;
-            const state = classroomNetwork.channel.presenceState();
-            const users = Object.values(state).flat();
-            syncStudentFromTeacherPresence(users.find(user => user.role === 'teacher') || null);
-        }
-
         // --- Student Join Action ---
         async function joinAsStudent() {
             const pin = FIXED_SESSION_PIN;
@@ -3066,7 +3055,8 @@
             }
 
             showToast("실험실 세션 연결 시도 중...");
-            classroomNetwork = new ClassroomNetwork(SUPABASE_URL, SUPABASE_ANON_KEY);
+            classroomNetwork?.disconnect();
+            classroomNetwork = new ClassroomNetwork('focus');
             const success = await classroomNetwork.joinSession(pin, nickname, 'student');
 
             if (success) {
@@ -3102,6 +3092,11 @@
                     returnStudentToWaitingRoom(payload);
                 });
 
+                classroomNetwork.on('onResultAcknowledged', ({ roundId }) => {
+                    if (lastStudentResult?.details.roundId !== roundId) return;
+                    clearStudentResultRetries();
+                    lastStudentResult = null;
+                });
                 classroomNetwork.on('onRankingUpdate', (payload) => {
                     const rankings = payload.rankings || [];
                     const myRankIndex = rankings.findIndex(r => r.studentId === classroomNetwork.id);
@@ -3118,21 +3113,25 @@
                     location.reload();
                 });
                 classroomNetwork.on('onTeacherStateSync', syncStudentFromTeacherPresence);
-                setTimeout(syncStudentFromCurrentPresence, 0);
             } else {
-                alert("가상실험 접속에 실패했습니다. PIN 번호를 확인해 주세요.");
+                alert(classroomNetwork.error);
             }
         }
 
         async function initTeacherMode() {
-            classroomNetwork = new ClassroomNetwork(SUPABASE_URL, SUPABASE_ANON_KEY);
-            if (!classroomNetwork.isConnected()) return;
+            classroomNetwork?.disconnect();
+            classroomNetwork = new ClassroomNetwork('focus');
+
 
             const session = await TeacherAuth.session();
             const loginBlock = document.getElementById('teacher-login-block');
             const dashboardBlock = document.getElementById('teacher-dashboard-block');
 
             if (session) {
+                if (!await classroomNetwork.joinSession(FIXED_SESSION_PIN, 'Teacher', 'teacher')) {
+                    alert(classroomNetwork.error);
+                    return;
+                }
                 const email = session.user.email;
                 loginBlock.style.display = 'none';
                 dashboardBlock.style.display = 'block';
@@ -3150,7 +3149,6 @@
                 sessionPin = pin;
 
                 // Join session
-                await classroomNetwork.joinSession(pin, 'Teacher', 'teacher');
                 showToast(`실험실 PIN [${pin}] 개설 완료!`);
 
                 // Roster Presence synchronization
@@ -3209,6 +3207,7 @@
                         studentResults.push(payload);
                     }
 
+                    classroomNetwork.sendResultAcknowledgement(payload.studentId, payload.roundId);
                     // Sort rankings (smallest errorOffset is top rank)
                     studentResults.sort((a, b) => a.errorOffset - b.errorOffset);
                     if (teacherRoundStatus === 'results') {
@@ -3627,7 +3626,7 @@
             }
 
             // Send kick command via broadcast
-            if (classroomNetwork && classroomNetwork.channel) {
+            if (classroomNetwork?.role) {
                 classroomNetwork.sendKickStudent(studentId);
             }
         }
@@ -3678,7 +3677,8 @@
         }
 
         async function handleTeacherLogout() {
-            if (classroomNetwork && classroomNetwork.client) {
+            if (classroomNetwork) {
+                classroomNetwork.disconnect();
                 await TeacherAuth.logout();
             }
             window.location.reload();
@@ -4152,17 +4152,6 @@
             }
         });
 
-        document.addEventListener('visibilitychange', () => {
-            if (!document.hidden && classroomNetwork && isMultiplayer) {
-                console.log("[Debug] Page became visible. Checking channel status...");
-                if (!classroomNetwork.channel || classroomNetwork.channel.state !== 'joined') {
-                    console.warn("[Debug] Channel is not joined (State: " + (classroomNetwork.channel ? classroomNetwork.channel.state : "null") + "). Reconnecting channel...");
-                    classroomNetwork.reconnect();
-                } else {
-                    console.log("[Debug] Channel is healthy. State: joined");
-                }
-            }
-        });
 
     </script>
 </body>
