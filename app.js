@@ -5,7 +5,7 @@ import { START_Z, BRAKE_Z, WHEEL_RADIUS } from './js/constants.js';
 import { getDeceleration, getStopTime, getBrakingPositionZ, getBrakingSpeed } from './js/physics.js';
 import { initScene, handleWindowResize, rebuildEnvironment } from './js/graphics.js';
 import { getLaneX, createPickupTruck, updateCargoBoxes, setBrakeLightsActive, setupTeacherInstancedTrucks, updateInstancedTrucks } from './js/trucks.js';
-import { supabaseClient, isConnected, deleteSession, insertSession, updateSessionSettings, updateSessionStatus, insertResult, fetchSession, checkIsTeacherAllowed, fetchAllowedTeachers, allowTeacher, disallowTeacher } from './js/supabase.js';
+import { supabaseClient, isConnected, deleteSession, insertSession, updateSessionSettings, updateSessionStatus, insertResult, fetchSession } from './js/supabase.js?v=teacher1';
 import {
   safeSetDisabled,
   safeSetText,
@@ -29,8 +29,7 @@ import {
 function init() {
   console.log("[Debug] CarSim 앱 초기화 시작 (init 호출)");
   
-  // URL 인증 에러 체크
-  checkAuthErrorInURL();
+
 
   const container = document.getElementById('canvas-container');
 
@@ -58,65 +57,12 @@ function init() {
   State.clock = new THREE.Clock();
   State.renderer.setAnimationLoop(update);
 
-  // 7. Supabase Google OAuth 로그인 세션 확인 및 자동 진입
-  if (isConnected()) {
-    console.log("[Debug] Supabase 연결 확인됨. 세션 조회 시작...");
-    supabaseClient.auth.getSession()
-      .then(async ({ data: { session } }) => {
-        console.log("[Debug] 초기 세션 조회 완료. 세션 존재 여부:", !!session);
-        if (session) {
-          console.log("[Debug] 기존 로그인 세션 감지. 화이트리스트 검사 중...");
-          const isAllowed = await checkIsTeacherAllowed(session.user.email);
-          if (isAllowed) {
-            console.log("[Debug] 승인된 교사 계정 확인. 교사 탭으로 자동 전환합니다.");
-            if (typeof carSwitchTab === 'function') carSwitchTab('teacher');
-            selectRole('teacher').catch(err => {
-              console.error("[Debug] 자동 로그인 진입 실패:", err);
-            });
-          } else {
-            console.warn("[Debug] 자동 로그인 차단: 승인되지 않은 계정입니다. 로그아웃 처리 중...");
-            alert(`교사 권한이 없는 계정입니다!\n\n접속 계정: ${session.user.email}\n교사로 승인된 이메일만 진입할 수 있습니다.`);
-            await supabaseClient.auth.signOut();
-            window.location.href = window.location.origin + window.location.pathname; // 해시/쿼리 날리고 리셋
-          }
-        }
-      })
-      .catch(err => {
-        console.error("[Debug] 초기 세션 획득 에러:", err);
-      });
-  } else {
-    console.warn("[Debug] Supabase 연결이 안 되어 있어 세션 조회를 건너뜁니다.");
-  }
-}
-
-// --- URL 인증 에러 파싱 및 디버그용 노출 ---
-function checkAuthErrorInURL() {
-  const urlParams = new URLSearchParams(window.location.search);
-  let error = urlParams.get('error');
-  let errorDesc = urlParams.get('error_description');
-  let errorCode = urlParams.get('error_code');
-
-  if (window.location.hash) {
-    const hashParams = new URLSearchParams(window.location.hash.substring(1));
-    if (hashParams.has('error')) {
-      error = hashParams.get('error');
-      errorDesc = hashParams.get('error_description') || errorDesc;
-      errorCode = hashParams.get('error_code') || errorCode;
+  TeacherAuth.session().then(session => {
+    if (session && isConnected()) {
+      if (typeof carSwitchTab === 'function') carSwitchTab('teacher');
+      selectRole('teacher');
     }
-  }
-
-  if (error) {
-    const desc = decodeURIComponent(errorDesc || '알 수 없는 오류').replace(/\+/g, ' ');
-    const code = errorCode || 'unexpected_failure';
-    
-    console.error(`%c[Supabase Auth 에러 감지]
-----------------------------------------
-오류 코드: ${code}
-상세 설명: ${desc}
-----------------------------------------`, "color: #ff3366; font-weight: bold; font-size: 13px; line-height: 1.5;");
-
-    alert(`구글 로그인 실패!\n\n오류 코드: ${code}\n오류 설명: ${desc}\n\n💡 해결 팁:\n1. Supabase Dashboard에 입력하신 구글 Client ID 및 Client Secret 값이 구글 클라우드 콘솔의 값과 완벽히 일치하는지 다시 복사해서 붙여넣어 보세요.\n2. 현재 테스트 중인 브라우저 주소(${window.location.origin})가 Supabase의 URL Configuration -> Redirect URLs에 정확히 추가되어 있는지 확인하세요.`);
-  }
+  });
 }
 
 // --- 카메라 기본 위치 리셋 ---
@@ -537,38 +483,8 @@ async function selectRole(role) {
     }
 
     try {
-      console.log("[Debug] 교사 로그인 시도. Supabase Auth 세션 조회 시작...");
-      const { data: { session }, error } = await supabaseClient.auth.getSession();
-      if (error) throw error;
-
-      console.log("[Debug] 세션 상태:", !!session);
-      if (!session) {
-        console.log("[Debug] 활성 세션 없음. Google OAuth 로그인 리다이렉션 트리거...");
-        const redirectUrl = window.location.origin + window.location.pathname;
-        console.log("[Debug] 리다이렉션 복귀 주소(redirectTo):", redirectUrl);
-
-        const { error: signInError } = await supabaseClient.auth.signInWithOAuth({
-          provider: 'google',
-          options: {
-            redirectTo: redirectUrl
-          }
-        });
-        if (signInError) throw signInError;
-        return;
-      }
-
-      // 구글 로그인 성공 후 돌아왔을 때 교사 승인 여부 추가 검증
-      console.log("[Debug] 구글 세션 확인됨. 화이트리스트 이메일 대조 중:", session.user.email);
-      const isAllowed = await checkIsTeacherAllowed(session.user.email);
-      if (!isAllowed) {
-        console.warn("[Debug] 승인되지 않은 구글 계정 진입 시도 차단:", session.user.email);
-        alert(`교사 권한이 없는 계정입니다!\n\n접속 계정: ${session.user.email}\n교사로 승인된 이메일만 진입할 수 있습니다.`);
-        await supabaseClient.auth.signOut();
-        window.location.href = window.location.origin + window.location.pathname; // 해시/쿼리 날리고 리셋
-        return;
-      }
-
-      console.log("[Debug] 구글 세션 검증 성공. 교사용 PIN 표시 시작");
+      const session = await TeacherAuth.login();
+      if (!session) return;
       State.isMultiplayer = true;
 
       // 교사 세션 초기화 (PIN 생성 포함)
@@ -583,7 +499,7 @@ async function selectRole(role) {
       if (pinDisplay) pinDisplay.textContent = State.sessionPin;
 
       // 로그인 및 승인 확인 시 교사 관리 버튼 활성화
-      safeSetStyleDisplay('btn-open-teacher-admin', 'block');
+      safeSetStyleDisplay('btn-open-teacher-admin', session.user.role === 'admin' ? 'block' : 'none');
     } catch (err) {
       console.error("[Debug] 교사 로그인 처리 중 오류 발생:", err);
       alert("교사 로그인 처리 중 오류가 발생했습니다:\n" + (err.message || err));
@@ -1207,7 +1123,7 @@ async function refreshAllowedTeachersList() {
   listContainer.innerHTML = '<p class="empty-list-msg" style="padding:10px 0; color:#cbd5e1; text-align:center;">조회 중...</p>';
 
   try {
-    const list = await fetchAllowedTeachers();
+    const list = await TeacherAuth.list();
     listContainer.innerHTML = '';
 
     if (list.length === 0) {
@@ -1229,7 +1145,7 @@ async function refreshAllowedTeachersList() {
       deleteBtn.textContent = '×';
       deleteBtn.onclick = async () => {
         if (confirm(`${teacher.email} 계정의 교사 승인을 취소하시겠습니까?`)) {
-          const { error } = await disallowTeacher(teacher.email);
+          const { error } = await TeacherAuth.remove(teacher.email);
           if (error) {
             alert("삭제 실패: " + error.message);
           } else {
@@ -1239,7 +1155,7 @@ async function refreshAllowedTeachersList() {
       };
 
       row.appendChild(emailSpan);
-      row.appendChild(deleteBtn);
+      if (teacher.role !== 'admin') row.appendChild(deleteBtn);
       listContainer.appendChild(row);
     });
   } catch (err) {
@@ -1266,7 +1182,7 @@ async function handleAddTeacher() {
   }
 
   try {
-    const { error } = await allowTeacher(email);
+    const { error } = await TeacherAuth.add(email);
     if (error) {
       if (error.code === '23505') {
         alert("이미 승인되어 있는 교사 이메일입니다.");
@@ -1287,7 +1203,7 @@ async function handleTeacherLogout() {
   if (isConnected() && confirm("로그아웃 하시겠습니까?")) {
     try {
       console.log("[Debug] 교사 로그아웃 요청...");
-      await supabaseClient.auth.signOut();
+      await TeacherAuth.logout();
       window.location.reload();
     } catch (err) {
       console.error("로그아웃 중 에러 발생:", err);

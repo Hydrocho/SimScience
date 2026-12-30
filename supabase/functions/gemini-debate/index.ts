@@ -6,7 +6,7 @@ const HISTORY_LIMIT = 12;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-teacher-session',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
@@ -187,26 +187,17 @@ async function askGemini(body: RequestBody) {
 }
 
 async function requireAllowedTeacher(request: Request) {
-  const authHeader = request.headers.get('Authorization') || '';
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  const token = request.headers.get('x-teacher-session');
   if (!token) throw new Error('교사 로그인이 필요합니다.');
-
-  const { data, error } = await admin.auth.getUser(token);
-  if (error || !data.user?.email) {
-    throw new Error('교사 로그인 정보를 확인할 수 없습니다.');
-  }
-
-  const email = data.user.email;
-  const { data: allowed, error: allowedError } = await admin
-    .from('allowed_teachers')
-    .select('email')
-    .ilike('email', email)
-    .limit(1);
-
-  if (allowedError) throw allowedError;
-  if (!allowed?.length) throw new Error('허용된 교사 계정이 아닙니다.');
-
-  return email;
+  const response = await fetch('https://teacher-auth.hydrocho-games.workers.dev/session', {
+    headers: { Authorization: 'Bearer ' + token },
+    redirect: 'error',
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error('교사 권한 확인에 실패했습니다.');
+  const { user } = await response.json();
+  if (!user?.email) throw new Error('교사 로그인이 필요합니다.');
+  return user.email as string;
 }
 
 function validatePin(pin: unknown) {

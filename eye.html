@@ -986,6 +986,7 @@
             opacity: 1;
         }
     </style>
+  <script src="teacher-auth/teacher-auth.js"></script>
 </head>
 <body>
 
@@ -2010,7 +2011,7 @@
         }
     </script>
     <script type="module">
-        import { ClassroomNetwork } from './js/network.js';
+        import { ClassroomNetwork } from './js/network.js?v=teacher1';
 
         const SUPABASE_URL = "https://vdyvpsteofvhbvvrilxe.supabase.co";
         const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZkeXZwc3Rlb2Z2aGJ2dnJpbHhlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1MzQ4ODMsImV4cCI6MjA5NTExMDg4M30.9kYsTmJGigMpanoj0CWFdHOZkDTUXqZo8neNuBxXIYU";
@@ -2511,14 +2512,7 @@
         async function initQuizTeacherMode() {
             if (quizNetwork?.role === 'teacher') return;
             quizNetwork = new ClassroomNetwork(SUPABASE_URL, SUPABASE_ANON_KEY);
-            const { data: { session } } = await quizNetwork.client.auth.getSession();
-            if (!session) return;
-            const { data, error } = await quizNetwork.client.from('allowed_teachers').select('email');
-            const allowed = !error && data.some(item => item.email?.trim().toLowerCase() === session.user.email?.trim().toLowerCase());
-            if (!allowed) {
-                alert('승인된 교사 계정이 아닙니다.');
-                return;
-            }
+            if (!await TeacherAuth.session()) return;
             document.getElementById('quiz-teacher-login-block').style.display = 'none';
             document.getElementById('quiz-teacher-entry-block').style.display = 'block';
             await quizNetwork.joinSession(QUIZ_SESSION_PIN, 'Teacher', 'teacher');
@@ -2526,11 +2520,7 @@
         }
 
         async function handleQuizTeacherLogin() {
-            const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-            await client.auth.signInWithOAuth({
-                provider: 'google',
-                options: { redirectTo: `${window.location.origin}${window.location.pathname}?tab=teacher` }
-            });
+            if (await TeacherAuth.login()) location.assign(location.pathname + '?tab=teacher');
         }
 
         function renderTeacherStudentListUI() {

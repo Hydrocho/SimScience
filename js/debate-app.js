@@ -1,5 +1,5 @@
-import { checkIsTeacherAllowed, isConnected, supabaseClient } from './supabase.js';
-import { ClassroomNetwork } from './network.js';
+import { isConnected, supabaseClient } from './supabase.js?v=teacher1';
+import { ClassroomNetwork } from './network.js?v=teacher1';
 import {
   DEBATE_MAX_MESSAGE_LENGTH,
   buildDebatePrompt,
@@ -67,24 +67,9 @@ async function ensureTeacherSession() {
     throw new Error('Supabase 연결을 사용할 수 없습니다.');
   }
 
-  const { data, error } = await supabaseClient.auth.getSession();
-  if (error) throw error;
-
-  const session = data?.session;
-  if (!session) {
-    await supabaseClient.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: window.location.origin + window.location.pathname },
-    });
-    return null;
-  }
-
-  const email = session.user?.email || '';
-  const isAllowed = await checkIsTeacherAllowed(email);
-  if (!isAllowed) {
-    await supabaseClient.auth.signOut();
-    throw new Error('허용된 교사 계정이 아닙니다.');
-  }
+  const session = await TeacherAuth.login();
+  if (!session) return null;
+  const email = session.user.email;
   state.teacherEmail = email;
   const emailEl = $('teacher-email');
   if (emailEl) emailEl.textContent = `로그인 계정: ${email}`;
@@ -93,7 +78,9 @@ async function ensureTeacherSession() {
 
 async function invokeDebateFunction(body) {
   if (!supabaseClient) throw new Error('Supabase 연결을 사용할 수 없습니다.');
-  const { data, error } = await supabaseClient.functions.invoke('gemini-debate', { body });
+  const teacherAction = ['create_room', 'set_room_open'].includes(body.action);
+  const headers = teacherAction ? TeacherAuth.teacherHeaders() : {};
+  const { data, error } = await supabaseClient.functions.invoke('gemini-debate', { body, headers });
   if (error) {
     let detail = error.message || 'Edge Function 호출에 실패했습니다.';
     try {

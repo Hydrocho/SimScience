@@ -33,7 +33,9 @@ export class ClassroomNetwork {
 
     // Initialize client
     if (typeof supabase !== 'undefined') {
-      this.client = supabase.createClient(this.url, this.key);
+      this.client = supabase.createClient(this.url, this.key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
     } else {
       console.error("[Network] Supabase library is not loaded. Please include the Supabase CDN script in your HTML.");
     }

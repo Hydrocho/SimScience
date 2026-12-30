@@ -9,8 +9,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <!-- Supabase JS Client CDN -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Cloudflare TeacherAuth -->
+  <script src="teacher-auth/teacher-auth.js"></script>
   <style>
     :root {
       --primary: #4f46e5;
@@ -1176,46 +1176,13 @@
 
   <!-- Client-side Authentication Script -->
   <script>
-    const SUPABASE_URL = "https://vdyvpsteofvhbvvrilxe.supabase.co";
-    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZkeXZwc3Rlb2Z2aGJ2dnJpbHhlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1MzQ4ODMsImV4cCI6MjA5NTExMDg4M30.9kYsTmJGigMpanoj0CWFdHOZkDTUXqZo8neNuBxXIYU";
-    let supabaseClient = null;
-
-    // Initialize Supabase Client
-    if (typeof supabase !== 'undefined') {
-      supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    }
-
-    async function checkIsTeacherAllowed(email) {
-      if (!supabaseClient || !email) return false;
-      const { data, error } = await supabaseClient
-        .from('allowed_teachers')
-        .select('email');
-      
-      if (error) {
-        console.error("교사 화이트리스트 조회 에러:", error);
-        return false;
-      }
-      return data.some(item => 
-        item.email && item.email.trim().toLowerCase() === email.trim().toLowerCase()
-      );
-    }
-
     async function handleTeacherLogin() {
-      if (!supabaseClient) return;
-      // Google OAuth login redirection
-      const redirectUrl = window.location.origin + window.location.pathname;
-      await supabaseClient.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: redirectUrl
-        }
-      });
+      if (await TeacherAuth.login()) location.reload();
     }
 
     async function handleTeacherLogout() {
-      if (!supabaseClient) return;
-      await supabaseClient.auth.signOut();
-      window.location.reload();
+      await TeacherAuth.logout();
+      location.reload();
     }
 
     // Modal Control functions
@@ -1234,15 +1201,9 @@
       const container = document.getElementById('allowed-teachers-list');
       container.innerHTML = '<div style="text-align:center; padding:10px; color:#64748b; font-size:0.8rem;"><i class="fa-solid fa-spinner fa-spin"></i> 로딩 중...</div>';
       
-      const { data, error } = await supabaseClient
-        .from('allowed_teachers')
-        .select('*')
-        .order('created_at', { ascending: true });
-
-      if (error) {
-        container.innerHTML = '<div style="color:#ef4444; text-align:center; padding:10px; font-size:0.8rem;">목록을 불러올 수 없습니다.</div>';
-        return;
-      }
+      let data;
+      try { data = await TeacherAuth.list(); }
+      catch (error) { container.textContent = error.message; return; }
 
       if (data.length === 0) {
         container.innerHTML = '<div style="color:#64748b; text-align:center; padding:10px; font-size:0.8rem;">등록된 교사가 없습니다.</div>';
@@ -1253,12 +1214,17 @@
       data.forEach(item => {
         const itemDiv = document.createElement('div');
         itemDiv.className = 'admin-email-item';
-        itemDiv.innerHTML = `
-          <span>${item.email}</span>
-          <button class="delete-btn" onclick="handleDeleteTeacher('${item.email}')" title="승인 해제">
-            <i class="fa-solid fa-trash-can"></i>
-          </button>
-        `;
+        const label = document.createElement('span');
+        label.textContent = item.email;
+        itemDiv.append(label);
+        if (item.role !== 'admin') {
+          const remove = document.createElement('button');
+          remove.className = 'delete-btn';
+          remove.title = '승인 해제';
+          remove.textContent = '삭제';
+          remove.onclick = () => handleDeleteTeacher(item.email);
+          itemDiv.append(remove);
+        }
         container.appendChild(itemDiv);
       });
     }
@@ -1269,9 +1235,7 @@
       const email = input.value.trim();
       if (!email) return;
 
-      const { error } = await supabaseClient
-        .from('allowed_teachers')
-        .insert([{ email }]);
+      const { error } = await TeacherAuth.add(email);
 
       if (error) {
         alert("계정을 승인 리스트에 추가하지 못했습니다: " + error.message);
@@ -1285,10 +1249,7 @@
     async function handleDeleteTeacher(email) {
       if (!confirm(`[${email}] 계정의 교사 승인을 취소하시겠습니까?`)) return;
 
-      const { error } = await supabaseClient
-        .from('allowed_teachers')
-        .delete()
-        .eq('email', email);
+      const { error } = await TeacherAuth.remove(email);
 
       if (error) {
         alert("승인 해제 처리에 실패했습니다: " + error.message);
@@ -1300,50 +1261,35 @@
     // Initialize Auth state
     async function initAuth() {
       const authArea = document.getElementById('auth-area');
-      if (!supabaseClient) {
-        authArea.innerHTML = '<span style="font-size:0.8rem; color:#ef4444;"><i class="fa-solid fa-circle-exclamation"></i> 서비스 불가 (Supabase 없음)</span>';
-        return;
-      }
-
-      const { data: { session } } = await supabaseClient.auth.getSession();
-
+      const session = await TeacherAuth.session();
       if (session) {
         const email = session.user.email;
-        const isAllowed = await checkIsTeacherAllowed(email);
+        // Logged in as verified teacher
+        authArea.innerHTML = `
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span style="font-size: 0.8rem; font-weight: 700; color: #a5b4fc; background: rgba(99, 102, 241, 0.15); padding: 4px 12px; border-radius: 9999px; border: 1px solid rgba(99, 102, 241, 0.3);">
+              <i class="fa-solid fa-chalkboard-user"></i> 교사: <span id="active-email"></span>
+            </span>
+            <button ${session.user.role === "admin" ? "" : "hidden"} onclick="toggleAdminModal(true)" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); color: #cbd5e1; font-size: 0.75rem; font-weight: 700; padding: 5px 12px; border-radius: 8px; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='rgba(255, 255, 255, 0.15)'" onmouseout="this.style.background='rgba(255, 255, 255, 0.08)'">
+              ⚙️ 교사 관리
+            </button>
+            <button onclick="handleTeacherLogout()" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; font-size: 0.75rem; font-weight: 700; padding: 5px 12px; border-radius: 8px; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='rgba(239, 68, 68, 0.25)'" onmouseout="this.style.background='rgba(239, 68, 68, 0.15)'">
+              로그아웃
+            </button>
+          </div>
+        `;
 
-        if (isAllowed) {
-          // Logged in as verified teacher
-          authArea.innerHTML = `
-            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <span style="font-size: 0.8rem; font-weight: 700; color: #a5b4fc; background: rgba(99, 102, 241, 0.15); padding: 4px 12px; border-radius: 9999px; border: 1px solid rgba(99, 102, 241, 0.3);">
-                <i class="fa-solid fa-chalkboard-user"></i> 교사: ${email}
-              </span>
-              <button onclick="toggleAdminModal(true)" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); color: #cbd5e1; font-size: 0.75rem; font-weight: 700; padding: 5px 12px; border-radius: 8px; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='rgba(255, 255, 255, 0.15)'" onmouseout="this.style.background='rgba(255, 255, 255, 0.08)'">
-                ⚙️ 교사 관리
-              </button>
-              <button onclick="handleTeacherLogout()" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; font-size: 0.75rem; font-weight: 700; padding: 5px 12px; border-radius: 8px; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='rgba(239, 68, 68, 0.25)'" onmouseout="this.style.background='rgba(239, 68, 68, 0.15)'">
-                로그아웃
-              </button>
-            </div>
-          `;
+        document.getElementById('active-email').textContent = email;
+        document.querySelectorAll('.portal-card:not([href^=http]):not([data-activity]) .tag-list').forEach(tagList => {
+          const badge = document.createElement('span');
+          badge.className = 'tag-item';
+          badge.style.color = '#38bdf8';
+          badge.style.borderColor = 'rgba(56, 189, 248, 0.3)';
+          badge.style.backgroundColor = 'rgba(56, 189, 248, 0.1)';
+          badge.innerHTML = '<i class="fa-solid fa-crown" style="font-size:0.65rem;"></i> 교사 모드 진입 가능';
+          tagList.appendChild(badge);
+        });
 
-          // Append "Teacher mode active" badges on all cards
-          document.querySelectorAll('.portal-card:not([data-activity]) .tag-list').forEach(tagList => {
-            const badge = document.createElement('span');
-            badge.className = 'tag-item';
-            badge.style.color = '#38bdf8';
-            badge.style.borderColor = 'rgba(56, 189, 248, 0.3)';
-            badge.style.backgroundColor = 'rgba(56, 189, 248, 0.1)';
-            badge.innerHTML = '<i class="fa-solid fa-crown" style="font-size:0.65rem;"></i> 교사 모드 진입 가능';
-            tagList.appendChild(badge);
-          });
-
-        } else {
-          // Logged in but NOT whitelisted as teacher
-          alert(`교사 권한이 없는 구글 계정입니다!\n\n이메일: ${email}\n교사로 승인된 이메일만 로그인이 허용됩니다.`);
-          await supabaseClient.auth.signOut();
-          window.location.reload();
-        }
       } else {
         // Not logged in
         authArea.innerHTML = `

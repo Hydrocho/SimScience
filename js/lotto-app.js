@@ -1,5 +1,5 @@
-import { checkIsTeacherAllowed, isConnected, supabaseClient } from './supabase.js';
-import { ClassroomNetwork } from './network.js';
+import { isConnected, supabaseClient } from './supabase.js?v=teacher1';
+import { ClassroomNetwork } from './network.js?v=teacher1';
 import {
   canSubmitSelection,
   createRoundId,
@@ -81,27 +81,9 @@ async function ensureTeacherAllowed() {
     throw new Error('Supabase 연결을 사용할 수 없습니다.');
   }
 
-  const { data, error } = await supabaseClient.auth.getSession();
-  if (error) throw error;
-
-  const session = data?.session;
-  if (!session) {
-    await supabaseClient.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: window.location.origin + window.location.pathname,
-      },
-    });
-    return null;
-  }
-
-  const email = session.user?.email || '';
-  const isAllowedTeacher = await checkIsTeacherAllowed(email);
-  if (!isAllowedTeacher) {
-    await supabaseClient.auth.signOut();
-    throw new Error('허용된 교사 계정이 아닙니다.');
-  }
-
+  const session = await TeacherAuth.login();
+  if (!session) return null;
+  const email = session.user.email;
   const emailStatus = $('teacher-email');
   if (emailStatus) {
     emailStatus.textContent = `로그인 계정: ${email}`;

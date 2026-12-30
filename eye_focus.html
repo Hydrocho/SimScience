@@ -18,7 +18,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/BokehShader.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/BokehPass.js"></script>
-    <!-- Supabase JS Client CDN -->
+    <!-- Cloudflare TeacherAuth -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <style>
@@ -1300,6 +1300,7 @@
         }
 
     </style>
+  <script src="teacher-auth/teacher-auth.js"></script>
 </head>
 <body>
 
@@ -1861,7 +1862,7 @@
 
     <!-- Main Module Script -->
     <script type="module">
-        import { ClassroomNetwork } from './js/network.js';
+        import { ClassroomNetwork } from './js/network.js?v=teacher1';
 
         // Supabase Project Creds
         const SUPABASE_URL = "https://vdyvpsteofvhbvvrilxe.supabase.co";
@@ -3127,128 +3128,113 @@
             classroomNetwork = new ClassroomNetwork(SUPABASE_URL, SUPABASE_ANON_KEY);
             if (!classroomNetwork.isConnected()) return;
 
-            const { data: { session } } = await classroomNetwork.client.auth.getSession();
+            const session = await TeacherAuth.session();
             const loginBlock = document.getElementById('teacher-login-block');
             const dashboardBlock = document.getElementById('teacher-dashboard-block');
 
             if (session) {
                 const email = session.user.email;
-                const { data, error } = await classroomNetwork.client
-                    .from('allowed_teachers')
-                    .select('email');
+                loginBlock.style.display = 'none';
+                dashboardBlock.style.display = 'block';
+                document.getElementById('teacher-email-txt').textContent = `승인완료: ${email}`;
 
-                const isAllowed = !error && data.some(item => 
-                    item.email && item.email.trim().toLowerCase() === email.trim().toLowerCase()
-                );
+                // Random PIN generation kept for future use:
+                // const pin = Math.floor(100000 + Math.random() * 900000).toString();
+                const pin = FIXED_SESSION_PIN;
+                document.getElementById('teacher-pin-txt').textContent = pin;
+                document.getElementById('teacher-pin-value-detail').textContent = pin;
+                document.getElementById('large-lobby-pin-value-detail').textContent = pin;
 
-                if (isAllowed) {
-                    // Allowed teacher logged in successfully
-                    loginBlock.style.display = 'none';
-                    dashboardBlock.style.display = 'block';
-                    document.getElementById('teacher-email-txt').innerHTML = `<i class="fa-solid fa-circle-check" style="color:var(--neon-green)"></i> 승인완료: ${email}`;
-                    
-                    // Random PIN generation kept for future use:
-                    // const pin = Math.floor(100000 + Math.random() * 900000).toString();
-                    const pin = FIXED_SESSION_PIN;
-                    document.getElementById('teacher-pin-txt').textContent = pin;
-                    document.getElementById('teacher-pin-value-detail').textContent = pin;
-                    document.getElementById('large-lobby-pin-value-detail').textContent = pin;
-                    
-                    userRole = 'teacher';
-                    isMultiplayer = true;
-                    sessionPin = pin;
+                userRole = 'teacher';
+                isMultiplayer = true;
+                sessionPin = pin;
 
-                    // Join session
-                    await classroomNetwork.joinSession(pin, 'Teacher', 'teacher');
-                    showToast(`실험실 PIN [${pin}] 개설 완료!`);
+                // Join session
+                await classroomNetwork.joinSession(pin, 'Teacher', 'teacher');
+                showToast(`실험실 PIN [${pin}] 개설 완료!`);
 
-                    // Roster Presence synchronization
-                    classroomNetwork.on('onStudentSync', (students) => {
-                        activeStudents = students;
-                        document.getElementById('connected-students-count').textContent = students.length;
-                        document.getElementById('connected-count-detail').textContent = students.length;
-                        document.getElementById('large-connected-count-detail').textContent = students.length;
+                // Roster Presence synchronization
+                classroomNetwork.on('onStudentSync', (students) => {
+                    activeStudents = students;
+                    document.getElementById('connected-students-count').textContent = students.length;
+                    document.getElementById('connected-count-detail').textContent = students.length;
+                    document.getElementById('large-connected-count-detail').textContent = students.length;
 
-                        // Render main dashboard student roster
-                        const largeRosterContainer = document.getElementById('large-student-list-container-detail');
+                    // Render main dashboard student roster
+                    const largeRosterContainer = document.getElementById('large-student-list-container-detail');
+                    if (students.length === 0) {
+                        largeRosterContainer.innerHTML = '<p class="large-empty-list-msg">학생들의 접속을 기다리고 있습니다...</p>';
+                    } else {
+                        largeRosterContainer.innerHTML = students.map(s => `
+                            <div class="large-student-tag">
+                                <span class="pulse-green-dot" style="margin-right: 4px;"></span>
+                                <span class="large-student-name">${s.nickname}</span>
+                                <button class="kick-btn" onclick="kickStudentDetail('${s.id}', '${s.nickname}')" title="퇴장시키기">×</button>
+                            </div>
+                        `).join('');
+                    }
+
+                    const list = document.getElementById('teacher-student-list');
+                    if (list) {
                         if (students.length === 0) {
-                            largeRosterContainer.innerHTML = '<p class="large-empty-list-msg">학생들의 접속을 기다리고 있습니다...</p>';
+                            list.innerHTML = '<span style="color:#64748b; font-size:0.85rem;">학생 접속 대기 중..</span>';
                         } else {
-                            largeRosterContainer.innerHTML = students.map(s => `
-                                <div class="large-student-tag">
-                                    <span class="pulse-green-dot" style="margin-right: 4px;"></span>
-                                    <span class="large-student-name">${s.nickname}</span>
-                                    <button class="kick-btn" onclick="kickStudentDetail('${s.id}', '${s.nickname}')" title="퇴장시키기">×</button>
-                                </div>
+                            list.innerHTML = students.map(s => `
+                                <span style="display:inline-block; margin:3px; background:rgba(99,102,241,0.15); border:1px solid rgba(99,102,241,0.35); color:#a5b4fc; padding:4px 10px; border-radius:8px; font-size:0.8rem; font-weight:700;">
+                                    <i class="fa-solid fa-user-graduate"></i> ${s.nickname}
+                                </span>
                             `).join('');
                         }
-                        
-                        const list = document.getElementById('teacher-student-list');
-                        if (list) {
-                            if (students.length === 0) {
-                                list.innerHTML = '<span style="color:#64748b; font-size:0.85rem;">학생 접속 대기 중..</span>';
-                            } else {
-                                list.innerHTML = students.map(s => `
-                                    <span style="display:inline-block; margin:3px; background:rgba(99,102,241,0.15); border:1px solid rgba(99,102,241,0.35); color:#a5b4fc; padding:4px 10px; border-radius:8px; font-size:0.8rem; font-weight:700;">
-                                        <i class="fa-solid fa-user-graduate"></i> ${s.nickname}
-                                    </span>
-                                `).join('');
-                            }
-                        }
-                    });
+                    }
+                });
 
-                    // Student result reporting listener
-                    classroomNetwork.on('onResultReported', (payload) => {
-                        console.log("[Debug Teacher] onResultReported callback. payload.roundId:", payload.roundId, "teacherRoundId:", teacherRoundId, "payload:", payload);
-                        if (teacherRoundStatus === 'waiting') {
-                            console.warn("[Debug Teacher] Result ignored: teacher is in 'waiting' status (lobby).");
-                            return;
-                        }
-                        if (Number(payload.roundId) !== Number(teacherRoundId)) {
-                            console.warn("[Debug Teacher] Result ignored: roundId mismatch. payload.roundId:", payload.roundId, "teacherRoundId:", teacherRoundId);
-                            return;
-                        }
+                // Student result reporting listener
+                classroomNetwork.on('onResultReported', (payload) => {
+                    console.log("[Debug Teacher] onResultReported callback. payload.roundId:", payload.roundId, "teacherRoundId:", teacherRoundId, "payload:", payload);
+                    if (teacherRoundStatus === 'waiting') {
+                        console.warn("[Debug Teacher] Result ignored: teacher is in 'waiting' status (lobby).");
+                        return;
+                    }
+                    if (Number(payload.roundId) !== Number(teacherRoundId)) {
+                        console.warn("[Debug Teacher] Result ignored: roundId mismatch. payload.roundId:", payload.roundId, "teacherRoundId:", teacherRoundId);
+                        return;
+                    }
 
-                        const index = studentResults.findIndex(r => r.studentId === payload.studentId);
-                        if (index !== -1) {
-                            console.log(`[Debug Teacher] Updating existing student result for studentId: ${payload.studentId}`);
-                            studentResults[index] = payload;
-                        } else {
-                            console.log(`[Debug Teacher] Adding new student result for studentId: ${payload.studentId}`);
-                            studentResults.push(payload);
-                        }
+                    const index = studentResults.findIndex(r => r.studentId === payload.studentId);
+                    if (index !== -1) {
+                        console.log(`[Debug Teacher] Updating existing student result for studentId: ${payload.studentId}`);
+                        studentResults[index] = payload;
+                    } else {
+                        console.log(`[Debug Teacher] Adding new student result for studentId: ${payload.studentId}`);
+                        studentResults.push(payload);
+                    }
 
-                        // Sort rankings (smallest errorOffset is top rank)
-                        studentResults.sort((a, b) => a.errorOffset - b.errorOffset);
-                        if (teacherRoundStatus === 'results') {
-                            snapshotTeacherRoundResults();
-                        }
+                    // Sort rankings (smallest errorOffset is top rank)
+                    studentResults.sort((a, b) => a.errorOffset - b.errorOffset);
+                    if (teacherRoundStatus === 'results') {
+                        snapshotTeacherRoundResults();
+                    }
 
-                        // Render teacher rankings UI
-                        renderTeacherRankingsTable();
-                        renderTeacherRankingsTableDetail();
+                    // Render teacher rankings UI
+                    renderTeacherRankingsTable();
+                    renderTeacherRankingsTableDetail();
 
-                        // Sync leaderboard rankings to all students
-                        console.log("[Debug Teacher] Broadcasting rankings update:", studentResults);
-                        classroomNetwork.broadcastRankings({ rankings: studentResults });
+                    // Sync leaderboard rankings to all students
+                    console.log("[Debug Teacher] Broadcasting rankings update:", studentResults);
+                    classroomNetwork.broadcastRankings({ rankings: studentResults });
 
-                        if (studentResults.length >= activeStudents.length && activeStudents.length > 0) {
-                            console.log(`[Debug Teacher] Received all results (${studentResults.length}/${activeStudents.length}). Finishing round.`);
-                            finishTeacherRound();
-                        } else {
-                            console.log(`[Debug Teacher] Pending results: ${studentResults.length}/${activeStudents.length} received.`);
-                        }
-                    });
+                    if (studentResults.length >= activeStudents.length && activeStudents.length > 0) {
+                        console.log(`[Debug Teacher] Received all results (${studentResults.length}/${activeStudents.length}). Finishing round.`);
+                        finishTeacherRound();
+                    } else {
+                        console.log(`[Debug Teacher] Pending results: ${studentResults.length}/${activeStudents.length} received.`);
+                    }
+                });
 
-                    // Initialize slider sync
-                    teacherSyncSettings();
-                    updateTeacherPresence('waiting');
+                // Initialize slider sync
+                teacherSyncSettings();
+                updateTeacherPresence('waiting');
 
-                } else {
-                    alert(`교사 권한이 없는 계정입니다.\n이메일: ${email}`);
-                    await classroomNetwork.client.auth.signOut();
-                    window.location.reload();
-                }
             } else {
                 loginBlock.style.display = 'block';
                 dashboardBlock.style.display = 'none';
@@ -3688,19 +3674,12 @@
         }
 
         async function handleTeacherLogin() {
-            if (!classroomNetwork) return;
-            const redirectUrl = window.location.origin + window.location.pathname + "?tab=teacher";
-            await classroomNetwork.client.auth.signInWithOAuth({
-                provider: 'google',
-                options: {
-                    redirectTo: redirectUrl
-                }
-            });
+            if (await TeacherAuth.login()) location.assign(location.pathname + '?tab=teacher');
         }
 
         async function handleTeacherLogout() {
             if (classroomNetwork && classroomNetwork.client) {
-                await classroomNetwork.client.auth.signOut();
+                await TeacherAuth.logout();
             }
             window.location.reload();
         }
